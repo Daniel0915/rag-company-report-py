@@ -200,17 +200,26 @@ const DISCONNECTED = "연결이 끊겼습니다. 다시 질문해 주세요";
 
 class ServerError extends Error {}
 
+/** SSE 블록 하나(빈 줄로 나뉜 덩어리)를 event 이름과 data 문자열로 나눈다. */
+function parseBlock(block: string): { kind: string; data: string } {
+  let kind = "message";
+  const data: string[] = [];
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event:")) kind = line.slice(6).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+  }
+  return { kind, data: data.join("\n") };
+}
+
 /**
- * 흐름 이벤트를 받으며 답을 기다린다. 스트림이 시작되기 전에 실패하면(2xx가 아님, 연결 오류)
- * 기존 /chat으로 한 번 다시 보낸다. 시작된 뒤 끊기면 다시 보내지 않는다: 서버는 끝까지 실행하므로
+ * 흐름 이벤트를 받으며 답을 기다린다. 스트리밍 주소가 없는 서버(404·405)면 기존 /chat으로 한 번
+ * 다시 보낸다. 그 밖의 실패에서는 다시 보내지 않는다: 서버가 이미 답을 만들기 시작했을 수 있어서,
  * 다시 보내면 토큰과 사용량을 두 번 쓰고 대화 기록이 겹친다.
  */
 export async function streamChat(
   body: ChatRequestBody,
   onFlow: (e: FlowEvent) => void
 ): Promise<ChatResponse> {
-  const fallback = () =>
-    sendChatMessage(body.question, body.corpCode, body.history, body.topK, body.provider, body.agent);
   let res: Response;
   try {
     res = await fetch(`${API}/chat/stream`, {
@@ -219,33 +228,42 @@ export async function streamChat(
       body: JSON.stringify(body),
     });
   } catch {
-    return fallback();
+    throw new Error("서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인해 주세요");
   }
-  if (!res.ok || !res.body) return fallback();
+  if (res.status === 404 || res.status === 405) {
+    return sendChatMessage(body.question, body.corpCode, body.history, body.topK, body.provider, body.agent);
+  }
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.detail || `요청 실패 (HTTP ${res.status})`);
+  }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  const handle = (block: string): ChatResponse | undefined => {
+    const { kind, data } = parseBlock(block);
+    if (!data) return undefined;
+    const parsed = JSON.parse(data);
+    if (kind === "flow") onFlow(parsed as FlowEvent);
+    else if (kind === "answer") return parsed as ChatResponse;
+    else if (kind === "error") throw new ServerError(parsed.detail || "답변 생성 실패");
+    return undefined;
+  };
   try {
     for (;;) {
       const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
+      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n?/g, "\n");
       let cut: number;
       while ((cut = buffer.indexOf("\n\n")) >= 0) {
-        const block = buffer.slice(0, cut);
+        const answer = handle(buffer.slice(0, cut));
         buffer = buffer.slice(cut + 2);
-        let kind = "";
-        let data = "";
-        for (const line of block.split("\n")) {
-          if (line.startsWith("event: ")) kind = line.slice(7);
-          else if (line.startsWith("data: ")) data += line.slice(6);
-        }
-        if (!data) continue;
-        const parsed = JSON.parse(data);
-        if (kind === "flow") onFlow(parsed as FlowEvent);
-        else if (kind === "answer") return parsed as ChatResponse;
-        else if (kind === "error") throw new ServerError(parsed.detail || "답변 생성 실패");
+        if (answer) return answer;
+      }
+      if (done) {
+        const answer = buffer.trim() ? handle(buffer) : undefined; // 빈 줄 없이 끝난 마지막 블록
+        if (answer) return answer;
+        break;
       }
     }
   } catch (err) {

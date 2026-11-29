@@ -59,7 +59,7 @@
             <span class="flow-time">+{{ seconds(s.startMs) }}</span>
             <span class="flow-title">{{ s.title }}</span>
             <span class="flow-path">{{ label(s.from) }} → {{ label(s.node) }}</span>
-            <span class="flow-took">{{ s.endMs === null ? "실행 중" : s.state === "error" ? "실패" : seconds(s.endMs - s.startMs) }}</span>
+            <span class="flow-took">{{ s.state === "error" ? (s.endMs === null ? "중단" : "실패") : s.endMs === null ? "실행 중" : seconds(s.endMs - s.startMs) }}</span>
           </button>
           <dl v-if="open.has(s.id)" class="flow-detail">
             <template v-for="(v, k) in s.detail" :key="k">
@@ -104,7 +104,7 @@ function toggleWide() {
   writeFlag("flowPanelWide", wide.value);
 }
 
-const allSteps = computed(() => steps(flowStore.events));
+const allSteps = computed(() => steps(flowStore.events, flowStore.running));
 // 요청 도착·응답 반환은 그림에만 쓰고 기록 목록에서는 뺀다
 const visibleSteps = computed(() => allSteps.value.filter((s) => s.step !== "request" && s.step !== "response"));
 const graph = computed(() => graphState(allSteps.value));
@@ -144,8 +144,10 @@ const current = computed(() =>
 const summary = computed(() => {
   if (!started.value || flowStore.running) return "";
   const last = flowStore.events[flowStore.events.length - 1];
-  const failed = visibleSteps.value.some((s) => s.state === "error");
-  return `완료 · 총 ${seconds(last.t_ms)} · ${visibleSteps.value.length}단계${failed ? " · 실패한 단계 있음" : ""}`;
+  const head =
+    flowStore.outcome === "disconnected" ? "중단 · 연결이 끊겼습니다" : flowStore.outcome === "error" ? "실패" : "완료";
+  const failed = flowStore.outcome === "answer" && visibleSteps.value.some((s) => s.state === "error");
+  return `${head} · ${seconds(last.t_ms)} · ${visibleSteps.value.length}단계${failed ? " · 실패한 단계 있음" : ""}`;
 });
 const graphLabel = computed(() => (current.value ? `지금 ${label(current.value.node)} 실행 중` : "요청 흐름 그림"));
 
@@ -194,6 +196,11 @@ function label(id: string | null) {
 <style scoped>
 .flow-panel {
   padding: var(--space-4);
+  /* 채팅을 아래로 내려도 패널이 화면에 남아 있게 한다 */
+  position: sticky;
+  top: 68px;
+  max-height: calc(100vh - 84px);
+  overflow: auto;
   --k-client: #191f28;
   --k-app: #3182f6;
   --k-tool: #00a896;
@@ -223,7 +230,8 @@ function label(id: string | null) {
 
 .flow-graph { width: 100%; height: auto; display: block; }
 /* 넓게 보기에서도 그림이 화면 높이를 넘지 않게 한다 */
-.flow-panel.wide .flow-graph { max-width: min(1240px, calc((100vh - 220px) * 1.6)); margin: 0 auto; }
+.flow-panel.wide { position: static; max-height: none; }
+.flow-panel.wide .flow-graph { max-width: min(1240px, calc((100vh - 220px) * 1.45)); margin: 0 auto; }
 .region rect { fill: none; stroke: var(--k); stroke-width: 1.2; stroke-dasharray: 6 5; opacity: 0.55; }
 .region text { fill: var(--k); font-size: 12px; font-weight: 600; }
 .region.faded { opacity: 0.35; }

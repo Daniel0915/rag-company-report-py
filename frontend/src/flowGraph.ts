@@ -11,34 +11,34 @@ export interface FlowNode {
   en: string;
 }
 
-export const NODE_W = 140;
+export const NODE_W = 132;
 export const NODE_H = 54;
-export const VIEWBOX = "-12 18 1030 640";
+export const VIEWBOX = "-26 -14 1180 822";
 
 export const NODES: Record<string, FlowNode> = {
-  browser: { x: 70, y: 72, kind: "client", type: "클라이언트", ko: "채팅 화면", en: "Browser" },
-  router: { x: 70, y: 380, kind: "app", type: "애플리케이션", ko: "API 라우터", en: "FastAPI /chat" },
-  chatsvc: { x: 240, y: 262, kind: "app", type: "애플리케이션", ko: "기본 답변 서비스", en: "CompanyChatService" },
-  agentsvc: { x: 240, y: 510, kind: "app", type: "애플리케이션", ko: "에이전트 서비스", en: "AgentService" },
-  executor: { x: 410, y: 510, kind: "app", type: "애플리케이션", ko: "도구 실행기", en: "ToolExecutor" },
-  t_search: { x: 580, y: 200, kind: "tool", type: "도구", ko: "공시 검색", en: "search_disclosures" },
-  t_graph: { x: 580, y: 262, kind: "tool", type: "도구", ko: "지분 그래프 조회", en: "query_ownership_graph" },
-  t_list: { x: 580, y: 324, kind: "tool", type: "도구", ko: "최근 공시 목록", en: "list_recent_disclosures" },
-  t_fin: { x: 580, y: 386, kind: "tool", type: "도구", ko: "재무 조회", en: "get_financials" },
-  t_dart: { x: 580, y: 448, kind: "tool", type: "외부 MCP 도구", ko: "DART 조회", en: "dart_*" },
-  t_krx: { x: 580, y: 510, kind: "tool", type: "외부 MCP 도구", ko: "시세 조회", en: "krx_*" },
-  t_web: { x: 580, y: 572, kind: "tool", type: "도구", ko: "웹 검색·계산", en: "web_search, calculate" },
-  ollama_embed: { x: 240, y: 72, kind: "model", type: "LLM · 로컬", ko: "임베딩 모델", en: "Ollama bge-m3" },
-  ollama_chat: { x: 410, y: 72, kind: "model", type: "LLM · 로컬", ko: "로컬 답변 모델", en: "Ollama qwen2.5" },
-  deepseek: { x: 580, y: 72, kind: "model", type: "LLM · 외부 API", ko: "답변 모델", en: "DeepSeek API" },
-  claude: { x: 750, y: 72, kind: "model", type: "LLM · 구독 CLI", ko: "답변 모델", en: "Claude CLI" },
-  mcp_ours: { x: 750, y: 200, kind: "mcp", type: "MCP 서버", ko: "우리 MCP 서버", en: "mcp_server.py" },
-  mcp_dart: { x: 750, y: 448, kind: "mcp", type: "MCP 서버", ko: "전자공시 MCP 서버", en: "opendart-mcp" },
-  mcp_krx: { x: 750, y: 510, kind: "mcp", type: "MCP 서버", ko: "시세 MCP 서버", en: "pykrx-mcp" },
-  neo4j: { x: 920, y: 262, kind: "db", type: "DB", ko: "그래프·벡터 DB", en: "Neo4j" },
-  dartapi: { x: 920, y: 418, kind: "ext", type: "외부 API", ko: "전자공시 API", en: "OpenDART" },
-  krx: { x: 920, y: 510, kind: "ext", type: "외부 API", ko: "시세 데이터", en: "KRX·네이버 금융" },
-  tavily: { x: 920, y: 572, kind: "ext", type: "외부 API", ko: "웹 검색 API", en: "Tavily" },
+  browser: { x: 60, y: 203, kind: "client", type: "클라이언트", ko: "채팅 화면", en: "Browser" },
+  router: { x: 226, y: 203, kind: "app", type: "애플리케이션", ko: "API 라우터", en: "FastAPI /chat" },
+  chatsvc: { x: 382, y: 116, kind: "app", type: "애플리케이션", ko: "기본 답변 서비스", en: "CompanyChatService" },
+  agentsvc: { x: 382, y: 290, kind: "app", type: "애플리케이션", ko: "에이전트 서비스", en: "AgentService" },
+  executor: { x: 382, y: 420, kind: "app", type: "애플리케이션", ko: "도구 실행기", en: "ToolExecutor" },
+  t_search: { x: 538, y: 360, kind: "tool", type: "도구", ko: "공시 검색", en: "search_disclosures" },
+  t_graph: { x: 538, y: 424, kind: "tool", type: "도구", ko: "지분 그래프 조회", en: "query_ownership_graph" },
+  t_list: { x: 538, y: 488, kind: "tool", type: "도구", ko: "최근 공시 목록", en: "list_recent_disclosures" },
+  t_fin: { x: 538, y: 552, kind: "tool", type: "도구", ko: "재무 조회", en: "get_financials" },
+  t_dart: { x: 538, y: 616, kind: "tool", type: "외부 MCP 도구", ko: "DART 조회", en: "dart_*" },
+  t_krx: { x: 538, y: 680, kind: "tool", type: "외부 MCP 도구", ko: "시세 조회", en: "krx_*" },
+  t_web: { x: 538, y: 744, kind: "tool", type: "도구", ko: "웹 검색·계산", en: "web_search, calculate" },
+  ollama_embed: { x: 712, y: 56, kind: "model", type: "LLM · 로컬", ko: "임베딩 모델", en: "Ollama bge-m3" },
+  ollama_chat: { x: 712, y: 116, kind: "model", type: "LLM · 로컬", ko: "로컬 답변 모델", en: "Ollama qwen2.5" },
+  deepseek: { x: 712, y: 176, kind: "model", type: "LLM · 외부 API", ko: "답변 모델", en: "DeepSeek API" },
+  claude: { x: 712, y: 236, kind: "model", type: "LLM · 구독 CLI", ko: "답변 모델", en: "Claude CLI" },
+  mcp_ours: { x: 886, y: 236, kind: "mcp", type: "MCP 서버", ko: "우리 MCP 서버", en: "mcp_server.py" },
+  mcp_dart: { x: 886, y: 630, kind: "mcp", type: "MCP 서버", ko: "전자공시 MCP 서버", en: "opendart-mcp" },
+  mcp_krx: { x: 886, y: 694, kind: "mcp", type: "MCP 서버", ko: "시세 MCP 서버", en: "pykrx-mcp" },
+  neo4j: { x: 1060, y: 440, kind: "db", type: "DB", ko: "그래프·벡터 DB", en: "Neo4j" },
+  dartapi: { x: 1060, y: 552, kind: "ext", type: "외부 API", ko: "전자공시 API", en: "OpenDART" },
+  krx: { x: 1060, y: 694, kind: "ext", type: "외부 API", ko: "시세 데이터", en: "KRX·네이버 금융" },
+  tavily: { x: 1060, y: 756, kind: "ext", type: "외부 API", ko: "웹 검색 API", en: "Tavily" },
 };
 
 export interface FlowRegion {
@@ -101,10 +101,34 @@ export const TOOL_MCP: Record<string, string> = { t_dart: "mcp_dart", t_krx: "mc
 
 export const edgeKey = (a: string, b: string) => `${a}>${b}`;
 
+// 길게 가로지르는 선은 빈 통로로 돌린다. 열 순서(클라이언트 → 애플리케이션 → LLM → MCP → DB·외부 API) 때문에
+// 곧게 이으면 다른 노드나 영역 이름 위를 지나기 때문이다. 좌표는 위 NODES 배치에 맞춘 값이다.
+const LANE_DB = 296; // 기본 답변 서비스 → DB: LLM 열 아래, 도구 열 위의 빈 줄
+const LANE_MCP = 310; // 우리 MCP 서버 → 도구: 같은 빈 줄(두 선은 한 요청에 함께 나오지 않는다)
+const CORRIDOR_X = 625; // 애플리케이션 영역과 LLM 영역 사이의 세로 통로
+
+function routedPath(a: string, b: string): string | null {
+  const p = NODES[a];
+  const q = NODES[b];
+  if (a === "chatsvc" && b === "neo4j") {
+    const x1 = p.x + NODE_W / 2;
+    const x2 = q.x - NODE_W / 2;
+    return `M${x1},${p.y} C${x1 + 90},${p.y} ${x1 + 90},${LANE_DB} ${CORRIDOR_X - 5},${LANE_DB} L${x2 - 44},${LANE_DB} C${x2 - 18},${LANE_DB} ${x2 - 18},${q.y} ${x2},${q.y}`;
+  }
+  if (a === "mcp_ours" && q.kind === "tool") {
+    const top = p.y + NODE_H / 2;
+    const x2 = q.x + NODE_W / 2;
+    return `M${p.x},${top} L${p.x},${LANE_MCP - 20} C${p.x},${LANE_MCP} ${p.x - 20},${LANE_MCP} ${p.x - 40},${LANE_MCP} L${CORRIDOR_X + 15},${LANE_MCP} C${CORRIDOR_X},${LANE_MCP} ${CORRIDOR_X},${q.y} ${x2},${q.y}`;
+  }
+  return null;
+}
+
 export function edgePath(a: string, b: string): string {
   const p = NODES[a];
   const q = NODES[b];
   if (!p || !q) return "";
+  const routed = routedPath(a, b);
+  if (routed) return routed;
   const dx = q.x - p.x;
   if (Math.abs(dx) < 1) {
     // 같은 열: 위아래로 잇는다

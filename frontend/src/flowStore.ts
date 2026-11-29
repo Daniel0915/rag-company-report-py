@@ -18,30 +18,36 @@ export interface FlowStep {
   detail: Record<string, string>;
 }
 
+export type Outcome = "answer" | "error" | "disconnected";
+
 export const flowStore = reactive({
   events: [] as FlowEvent[],
   startedAt: null as number | null, // performance.now() 기준
   running: false,
+  outcome: null as Outcome | null,
 });
 
 export function startFlow(): void {
   flowStore.events = [];
   flowStore.startedAt = performance.now();
   flowStore.running = true;
+  flowStore.outcome = null;
 }
 
 export function pushFlow(e: FlowEvent): void {
   flowStore.events.push(e);
 }
 
-export function finishFlow(): void {
+export function finishFlow(outcome: Outcome): void {
   flowStore.running = false;
+  flowStore.outcome = outcome;
 }
 
-// 같은 id의 start/end/error를 한 단계로 합친다. 순서는 시작한 순서.
-export function steps(events: FlowEvent[]): FlowStep[] {
+// 같은 id의 start/end/error를 한 단계로 합친다. 순서는 seq 순서.
+// running이 false인데 끝나지 않은 단계는 중단된 것이다(연결 끊김·오류). 실행 중으로 남겨 두지 않는다.
+export function steps(events: FlowEvent[], running = true): FlowStep[] {
   const byId = new Map<number, FlowStep>();
-  for (const e of events) {
+  for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
     const s = byId.get(e.id);
     if (!s) {
       byId.set(e.id, {
@@ -65,7 +71,16 @@ export function steps(events: FlowEvent[]): FlowStep[] {
     }
     Object.assign(s.detail, e.detail);
   }
-  return [...byId.values()];
+  const all = [...byId.values()];
+  if (!running) {
+    for (const s of all) {
+      if (s.state === "active") {
+        s.state = "error";
+        s.detail["상태"] = "중단됨";
+      }
+    }
+  }
+  return all;
 }
 
 function stronger(a: State | undefined, b: State): State {

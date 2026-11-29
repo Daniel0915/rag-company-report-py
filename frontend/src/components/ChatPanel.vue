@@ -93,13 +93,16 @@
     <div class="source-list">
       <div v-for="(s, i) in sources" :key="i" class="source-item">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
-        <span class="tag tag-outline">{{ s.corpName }}</span>
+        <span v-if="s.corpName" class="tag tag-outline">{{ s.corpName }}</span>
         <span v-if="s.docType === 'NEWS'" class="tag tag-neutral">뉴스</span>
         <span v-if="s.docType === 'NEWS'" class="source-text"
           >{{ s.reportNm }} (<a :href="s.rceptNo" target="_blank" rel="noopener noreferrer">{{ s.rceptNo }}</a
           >) · {{ s.sectionTitle }}</span
         >
-        <span v-else class="source-text">{{ s.reportNm }} ({{ s.rceptNo }}) · {{ s.sectionTitle }}</span>
+        <span v-else class="source-text"
+          >{{ s.reportNm }}<template v-if="s.rceptNo"> ({{ s.rceptNo }})</template
+          ><template v-if="s.sectionTitle"> · {{ s.sectionTitle }}</template></span
+        >
       </div>
     </div>
   </div>
@@ -180,15 +183,16 @@ async function sendChat() {
       { question: q, corpCode, history, topK: topK.value, provider: provider.value, agent: agent.value },
       pushFlow
     );
+    finishFlow("answer");
     messages.value.push({ role: "assistant", content: answer });
     sources.value = srcs;
     await saveMessage({ corpCode, role: "assistant", content: answer, sources: srcs, createdAt: Date.now() });
   } catch (err) {
+    finishFlow((err as Error).message.startsWith("연결이 끊겼") ? "disconnected" : "error");
     const message = `오류: ${(err as Error).message}`;
     messages.value.push({ role: "assistant", content: message });
     await saveMessage({ corpCode, role: "assistant", content: message, createdAt: Date.now() });
   } finally {
-    finishFlow();
     sending.value = false;
     scrollToBottom();
   }
