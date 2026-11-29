@@ -14,9 +14,10 @@
       <h1>기업 리포트 챗봇</h1>
       <p class="text-muted">관심 기업의 DART 공시(사업보고서 등)와 최신 뉴스를 가져와 저장하고, AI에게 바로 물어보세요.</p>
     </header>
-    <div class="layout-grid">
+    <div class="layout-grid with-flow">
       <CompanySelector :companies="companies" v-model="selectedCorpCode" />
       <ChatPanel :corp-code="selectedCorpCode" />
+      <FlowPanel />
     </div>
   </main>
 </template>
@@ -25,6 +26,7 @@
 import { ref, onMounted } from "vue";
 import CompanySelector from "./components/CompanySelector.vue";
 import ChatPanel from "./components/ChatPanel.vue";
+import FlowPanel from "./components/FlowPanel.vue";
 import { fetchWatchlist, type WatchedCompany } from "./api";
 
 const companies = ref<WatchedCompany[]>([]);

@@ -109,7 +109,8 @@
 import { ref, nextTick, watch } from "vue";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { sendChatMessage, type ChatProvider, type SourceItem } from "../api";
+import { streamChat, type ChatProvider, type SourceItem } from "../api";
+import { finishFlow, pushFlow, startFlow } from "../flowStore";
 import { getMessages, getRecentHistory, saveMessage } from "../chatHistory";
 
 marked.setOptions({ breaks: true, gfm: true });
@@ -174,13 +175,10 @@ async function sendChat() {
   scrollToBottom();
   await saveMessage({ corpCode, role: "user", content: q, createdAt: Date.now() });
   try {
-    const { answer, sources: srcs } = await sendChatMessage(
-      q,
-      corpCode,
-      history,
-      topK.value,
-      provider.value,
-      agent.value
+    startFlow();
+    const { answer, sources: srcs } = await streamChat(
+      { question: q, corpCode, history, topK: topK.value, provider: provider.value, agent: agent.value },
+      pushFlow
     );
     messages.value.push({ role: "assistant", content: answer });
     sources.value = srcs;
@@ -190,6 +188,7 @@ async function sendChat() {
     messages.value.push({ role: "assistant", content: message });
     await saveMessage({ corpCode, role: "assistant", content: message, createdAt: Date.now() });
   } finally {
+    finishFlow();
     sending.value = false;
     scrollToBottom();
   }

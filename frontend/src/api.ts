@@ -171,3 +171,86 @@ export async function deleteAdminDocument(id: string): Promise<void> {
     throw new Error(data.error || "삭제 실패");
   }
 }
+
+// ---------- 흐름 이벤트 스트리밍 (/chat/stream) ----------
+
+export interface FlowEvent {
+  seq: number;
+  id: number;
+  t_ms: number;
+  phase: "start" | "end" | "error";
+  step: string;
+  node: string;
+  from: string | null;
+  title: string;
+  detail: Record<string, string>;
+  tool: string | null;
+}
+
+export interface ChatRequestBody {
+  question: string;
+  corpCode: string;
+  history: ChatTurn[];
+  topK: number;
+  provider: ChatProvider;
+  agent: boolean;
+}
+
+const DISCONNECTED = "연결이 끊겼습니다. 다시 질문해 주세요";
+
+class ServerError extends Error {}
+
+/**
+ * 흐름 이벤트를 받으며 답을 기다린다. 스트림이 시작되기 전에 실패하면(2xx가 아님, 연결 오류)
+ * 기존 /chat으로 한 번 다시 보낸다. 시작된 뒤 끊기면 다시 보내지 않는다: 서버는 끝까지 실행하므로
+ * 다시 보내면 토큰과 사용량을 두 번 쓰고 대화 기록이 겹친다.
+ */
+export async function streamChat(
+  body: ChatRequestBody,
+  onFlow: (e: FlowEvent) => void
+): Promise<ChatResponse> {
+  const fallback = () =>
+    sendChatMessage(body.question, body.corpCode, body.history, body.topK, body.provider, body.agent);
+  let res: Response;
+  try {
+    res = await fetch(`${API}/chat/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return fallback();
+  }
+  if (!res.ok || !res.body) return fallback();
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut: number;
+      while ((cut = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, cut);
+        buffer = buffer.slice(cut + 2);
+        let kind = "";
+        let data = "";
+        for (const line of block.split("\n")) {
+          if (line.startsWith("event: ")) kind = line.slice(7);
+          else if (line.startsWith("data: ")) data += line.slice(6);
+        }
+        if (!data) continue;
+        const parsed = JSON.parse(data);
+        if (kind === "flow") onFlow(parsed as FlowEvent);
+        else if (kind === "answer") return parsed as ChatResponse;
+        else if (kind === "error") throw new ServerError(parsed.detail || "답변 생성 실패");
+      }
+    }
+  } catch (err) {
+    if (err instanceof ServerError) throw err;
+    throw new Error(DISCONNECTED);
+  }
+  throw new Error(DISCONNECTED);
+}
