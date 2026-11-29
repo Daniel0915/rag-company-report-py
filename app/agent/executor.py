@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app import flow
 from app.agent.tools import ToolResult, ToolSpec
-from app.agent.trace import ToolCallRecord, append_record
+from app.agent.trace import ToolCallRecord, append_record, append_start
 
 # 모델이 낸 인자 문자열이 JSON으로 해석되지 않을 때 원문을 이 키로 감싸 실행기에 넘긴다.
 RAW_ARGUMENTS_KEY = "_raw"
@@ -91,6 +91,8 @@ class ToolExecutor:
             "tool_call", flow.tool_node(name), f"도구 실행 · {name}", frm="executor", tool=name,
             detail={"인자": shown},
         ) as s:
+            if self._trace_path is not None:
+                append_start(self._trace_path, len(self.records) + 1, name, arguments if isinstance(arguments, dict) else {})
             result = self._run(name, arguments)
             s.done({"ok": result.ok, "결과": result.text[:200]})
         record = ToolCallRecord(

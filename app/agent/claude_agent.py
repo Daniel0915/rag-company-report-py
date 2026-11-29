@@ -8,15 +8,18 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+from contextvars import copy_context
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
+from app import flow
 from app.agent.context import REPO_ROOT
 from app.agent.external_mcp import available_external_tools, external_scope, redact_secrets
 from app.agent.mcp_pool import secrets_of
 from app.agent.tools import TOOL_NAMES
-from app.agent.trace import ToolCallRecord, read_records
+from app.agent.trace import ToolCallRecord, TraceFollower, read_records
 from app.config import Settings
 from app.llm.claude_cli import parse_cli_json, subscription_env
 
@@ -95,15 +98,17 @@ def run_claude_agent(
             question, system_prompt, settings.claude_model, config_path, TOOL_NAMES + external_names
         )
         try:
-            completed = runner(
-                command,
-                input="",  # stdin을 닫아 두지 않으면 claude가 파이프 입력을 기다린다
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                cwd=workdir,
-                env=subscription_env(),
-            )
+            with flow.step("llm_call", "claude", "Claude CLI 실행", detail={"모델": settings.claude_model}), \
+                    _TraceEvents(trace_path):
+                completed = runner(
+                    command,
+                    input="",  # stdin을 닫아 두지 않으면 claude가 파이프 입력을 기다린다
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                    cwd=workdir,
+                    env=subscription_env(),
+                )
         except FileNotFoundError as e:
             raise RuntimeError("claude CLI 실행 실패 (설치/PATH 확인 필요)") from e
         except subprocess.TimeoutExpired as e:
@@ -115,3 +120,51 @@ def run_claude_agent(
         return ClaudeAgentResult(parse_cli_json(completed.stdout), read_records(trace_path))
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+TRACE_POLL_SECONDS = 0.2
+
+
+class _TraceEvents:
+    """CLI가 도는 동안 우리 MCP 서버의 트레이스를 따라 읽어 도구 이벤트로 바꾼다.
+    도구는 CLI가 띄운 별도 프로세스(mcp_server.py)에서 실행돼 수집기가 직접 닿지 않기 때문이다."""
+
+    def __init__(self, trace_path: Path) -> None:
+        self._follower = TraceFollower(trace_path)
+        self._ids: dict[int, tuple[int, str]] = {}
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def __enter__(self) -> "_TraceEvents":
+        context = copy_context()  # 수집기(ContextVar)가 스레드에서도 보이게 한다
+        self._thread = threading.Thread(target=context.run, args=(self._loop,), daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+        self._drain()  # 스레드가 마지막으로 읽은 뒤 생긴 줄
+        for seq, (event_id, name) in self._ids.items():
+            flow.emit("error", "tool_call", flow.tool_node(name), f"도구 실행 · {name}", frm="mcp_ours",
+                      tool=name, id=event_id, detail={"오류": "CLI가 도구 실행 중에 끝났습니다"})
+        self._ids.clear()
+
+    def _loop(self) -> None:
+        while not self._stop.wait(TRACE_POLL_SECONDS):
+            self._drain()
+
+    def _drain(self) -> None:
+        for line in self._follower.poll():
+            name = str(line.get("name", ""))
+            title = f"도구 실행 · {name}"
+            if line.get("phase") == "start":
+                event_id = flow.emit("start", "tool_call", flow.tool_node(name), title, frm="mcp_ours", tool=name,
+                                     detail={"인자": json.dumps(line.get("arguments", {}), ensure_ascii=False)})
+                self._ids[int(line.get("seq", 0))] = (event_id, name)
+                continue
+            event_id, _ = self._ids.pop(int(line.get("seq", 0)), (None, name))
+            flow.emit("end" if line.get("ok") else "error", "tool_call", flow.tool_node(name), title,
+                      frm="mcp_ours", tool=name, id=event_id,
+                      detail={"ok": line.get("ok"), "결과": str(line.get("result_text", ""))[:200]})

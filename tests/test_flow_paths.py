@@ -213,3 +213,75 @@ def test_pool_emits_mcp_start_once_then_calls():
         pool.close()
     starts = [(s, n) for s, n, _ in _starts(events)]
     assert starts == [("mcp_start", "mcp_dart"), ("mcp_call", "mcp_dart"), ("mcp_call", "mcp_dart")]
+
+
+# ---------- Claude 경로 (트레이스 따라 읽기) ----------
+import json
+import subprocess
+
+from app.agent.claude_agent import run_claude_agent
+from app.agent.trace import TraceFollower, append_start, read_records
+from app.config import Settings
+
+
+def test_read_records_skips_start_lines(tmp_path):
+    path = tmp_path / "t.jsonl"
+    append_start(path, 1, "calculate", {"expression": "1+1"})
+    path.open("a").write(json.dumps({"seq": 1, "name": "calculate", "arguments": {}, "ok": True, "result_text": "2", "sources": []}) + "\n")
+    assert [r.name for r in read_records(path)] == ["calculate"]
+
+
+def test_executor_writes_start_then_end(tmp_path):
+    path = tmp_path / "t.jsonl"
+    spec = ToolSpec("calculate", "", {"type": "object", "properties": {}}, lambda a: ToolResult(True, "2"))
+    ToolExecutor([spec], max_calls=6, trace_path=path).execute("calculate", {})
+    lines = [json.loads(l) for l in path.read_text().splitlines()]
+    assert lines[0]["phase"] == "start" and "phase" not in lines[1] and lines[1]["ok"] is True
+
+
+def test_trace_follower_returns_only_new_complete_lines(tmp_path):
+    path = tmp_path / "t.jsonl"
+    follower = TraceFollower(path)
+    assert follower.poll() == []
+    path.write_text('{"phase": "start", "seq": 1, "name": "a"}\n{"seq": 1, "na')
+    assert [l["seq"] for l in follower.poll()] == [1]
+    with path.open("a") as f:
+        f.write('me": "a", "ok": true}\n')
+    assert follower.poll() == [{"seq": 1, "name": "a", "ok": True}]
+    assert follower.poll() == []
+
+
+def _claude_runner(lines):
+    def runner(command, **kwargs):
+        cfg = json.loads(Path(command[command.index("--mcp-config") + 1]).read_text())
+        trace = cfg["mcpServers"]["company"]["env"]["AGENT_TRACE_PATH"]
+        with open(trace, "a", encoding="utf-8") as f:
+            for line in lines:
+                f.write(json.dumps(line, ensure_ascii=False) + "\n")
+        return subprocess.CompletedProcess(command, 0, '{"result": "답", "is_error": false}', "")
+    return runner
+
+
+def test_claude_agent_emits_tool_events_from_trace():
+    lines = [
+        {"phase": "start", "seq": 1, "name": "krx_stock_price", "arguments": {"start_date": "2026-11-20"}},
+        {"seq": 1, "name": "krx_stock_price", "arguments": {}, "ok": True, "result_text": "종가 180900", "sources": []},
+    ]
+    events = []
+    with flow.recording(events.append):
+        run_claude_agent("q", "sys", CORP, Settings(_env_file=None), runner=_claude_runner(lines))
+    got = [(e.phase, e.step, e.node, e.frm) for e in events]
+    assert ("start", "llm_call", "claude", None) in got
+    assert ("start", "tool_call", "t_krx", "mcp_ours") in got and ("end", "tool_call", "t_krx", "mcp_ours") in got
+    start = next(e for e in events if e.step == "tool_call" and e.phase == "start")
+    end = next(e for e in events if e.step == "tool_call" and e.phase == "end")
+    assert start.id == end.id and end.tool == "krx_stock_price"
+
+
+def test_claude_agent_closes_unfinished_tool_as_error():
+    lines = [{"phase": "start", "seq": 1, "name": "search_disclosures", "arguments": {}}]
+    events = []
+    with flow.recording(events.append):
+        run_claude_agent("q", "sys", CORP, Settings(_env_file=None), runner=_claude_runner(lines))
+    tool = [(e.phase, e.node) for e in events if e.step == "tool_call"]
+    assert tool == [("start", "t_search"), ("error", "t_search")]
