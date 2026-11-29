@@ -9,6 +9,7 @@ from typing import Callable
 import httpx
 from neo4j import Driver
 
+from app import flow
 from app.agent.calculator import calculate
 from app.agent.tavily import TavilyClient, TavilyError
 from app.dart.client import DartApiClient
@@ -133,7 +134,8 @@ def _get_financials(ctx: ToolContext, args: dict) -> ToolResult:
     if error:
         return error
     try:
-        rows = ctx.dart.fetch_key_accounts(corp_code, args["year"], REPORT_CODES[args["report"]])
+        with flow.step("external_call", "dartapi", "DART 주요계정 조회", detail={"사업연도": args["year"]}):
+            rows = ctx.dart.fetch_key_accounts(corp_code, args["year"], REPORT_CODES[args["report"]])
     except DartApiError as e:
         return _fail(f"DART 조회 실패 (상태 {e.status})")
     except (httpx.HTTPError, ValueError):
@@ -162,7 +164,7 @@ def _list_recent_disclosures(ctx: ToolContext, args: dict) -> ToolResult:
             datetime.strptime(since, "%Y-%m-%d")
         except ValueError:
             return _fail("since는 실제 존재하는 날짜여야 합니다")
-    with ctx.driver.session(default_access_mode="READ") as session:
+    with flow.step("cypher", "neo4j", "최근 공시 조회"), ctx.driver.session(default_access_mode="READ") as session:
         records = list(
             session.run(
                 _LIST_DISCLOSURES_CYPHER,
@@ -190,9 +192,10 @@ def _query_ownership_graph(ctx: ToolContext, args: dict) -> ToolResult:
     if WRITE_CLAUSE.search(cypher):
         return _fail("읽기 전용 MATCH 쿼리만 허용됩니다")
     try:
-        result = ctx.graph.run_read_only_query(
-            cypher, max_rows=GRAPH_MAX_ROWS, timeout=GRAPH_TIMEOUT_SECONDS
-        )
+        with flow.step("cypher", "neo4j", "Cypher 실행", detail={"Cypher": cypher}):
+            result = ctx.graph.run_read_only_query(
+                cypher, max_rows=GRAPH_MAX_ROWS, timeout=GRAPH_TIMEOUT_SECONDS
+            )
     except Exception as e:  # noqa: BLE001 - 잘못된 Cypher는 모델이 고칠 수 있게 오류 첫 줄까지 돌려준다
         first_line = (str(e).strip().splitlines() or [""])[0][:200]
         return _fail(f"그래프 쿼리 실패: {type(e).__name__}: {first_line}")
@@ -209,7 +212,8 @@ def _calculate(args: dict) -> ToolResult:
 
 def _web_search(ctx: ToolContext, args: dict) -> ToolResult:
     try:
-        results = ctx.tavily.search(args["query"], args.get("max_results", 5))
+        with flow.step("external_call", "tavily", "웹 검색", detail={"질의": args["query"]}):
+            results = ctx.tavily.search(args["query"], args.get("max_results", 5))
     except TavilyError as e:
         return _fail(str(e))
     if not results:

@@ -106,3 +106,110 @@ def test_vector_store_emits_embed_and_search():
     with flow.recording(events.append):
         store.similarity_search("q", top_k=4)
     assert [(s, n) for s, n, _ in _starts(events)] == [("embed", "ollama_embed"), ("vector_search", "neo4j")]
+
+
+# ---------- 에이전트 경로 ----------
+import os
+import sys
+from pathlib import Path
+
+from app.agent.executor import ToolExecutor
+from app.agent.external_mcp import build_external_tools, external_scope
+from app.agent.loop import ModelStep, ToolCall, run_tool_loop
+from app.agent.mcp_pool import ExternalMcpPool
+from app.agent.tools import ToolResult, ToolSpec, build_tools
+
+
+class _ScriptedModel:
+    node = "deepseek"
+
+    def __init__(self, steps):
+        self._steps = list(steps)
+
+    def step(self, messages, tools, allow_tools=True):
+        return self._steps.pop(0)
+
+
+class _FlowCaller:
+    """외부 MCP 풀 대신. 실제 풀처럼 mcp_call 단계를 낸다."""
+
+    def call(self, server, tool, arguments):
+        with flow.step("mcp_call", flow.MCP_NODES[server], f"tools/call {tool}"):
+            return '{"data":[{"종가":180900}]}', False
+
+
+def test_agent_path_event_order():
+    specs = [s for s in build_external_tools(_FlowCaller(), external_scope(CORP), []) if s.name == "krx_stock_price"]
+    executor = ToolExecutor(specs, max_calls=6)
+    model = _ScriptedModel([
+        ModelStep("", [ToolCall("krx_stock_price", {"start_date": "2026-11-20", "end_date": "2026-11-20"})]),
+        ModelStep("종가는 180,900원", []),
+    ])
+    events = []
+    with flow.recording(events.append):
+        with flow.step("service", "agentsvc", "에이전트 경로", frm="router"):
+            run_tool_loop(model, executor, "sys", "종가?")
+    assert _starts(events) == [
+        ("service", "agentsvc", "router"),
+        ("llm_call", "deepseek", "agentsvc"),
+        ("tool_call", "t_krx", "executor"),
+        ("mcp_call", "mcp_krx", "t_krx"),
+        ("llm_call", "deepseek", "agentsvc"),
+    ]
+    tool_end = next(e for e in events if e.step == "tool_call" and e.phase == "end")
+    assert tool_end.tool == "krx_stock_price" and tool_end.detail["ok"] == "True"
+
+
+def test_search_tool_substeps_come_from_tool_node():
+    from test_agent_tools import FakeChat, _doc, fake_ctx
+
+    class ChatWithStore(FakeChat):
+        def retrieve(self, *a, **k):
+            return _FlowStore().similarity_search("q", 4)
+
+    executor = ToolExecutor(build_tools(fake_ctx(chat=ChatWithStore([_doc(1)]))), max_calls=6)
+    events = []
+    with flow.recording(events.append):
+        executor.execute("search_disclosures", {"query": "배당"})
+    assert _starts(events) == [
+        ("tool_call", "t_search", "executor"),
+        ("embed", "ollama_embed", "t_search"),
+        ("vector_search", "neo4j", "t_search"),
+    ]
+
+
+def test_tool_external_calls_have_their_own_steps():
+    from test_agent_tools import fake_ctx
+
+    executor = ToolExecutor(build_tools(fake_ctx()), max_calls=6)
+    events = []
+    with flow.recording(events.append):
+        executor.execute("get_financials", {"year": 2025, "report": "annual"})
+        executor.execute("web_search", {"query": "삼성전자 뉴스"})
+        executor.execute("list_recent_disclosures", {"since": "2026-01-01"})
+    nodes = [(s, n) for s, n, _ in _starts(events)]
+    assert ("external_call", "dartapi") in nodes and ("external_call", "tavily") in nodes
+    assert ("cypher", "neo4j") in nodes
+
+
+def test_rejected_tool_call_still_emits():
+    executor = ToolExecutor([], max_calls=6)
+    events = []
+    with flow.recording(events.append):
+        executor.execute("nope", {})
+    assert [(e.phase, e.node) for e in events] == [("start", "executor"), ("end", "executor")]
+    assert events[1].detail["ok"] == "False"
+
+
+def test_pool_emits_mcp_start_once_then_calls():
+    fake = [sys.executable, str(Path(__file__).parent / "fixtures" / "fake_mcp_server.py")]
+    pool = ExternalMcpPool({"opendart": fake}, {"opendart": {"PATH": os.environ["PATH"]}}, 10, [])
+    events = []
+    try:
+        with flow.recording(events.append):
+            pool.call("opendart", "echo", {"a": 1})
+            pool.call("opendart", "echo", {"a": 2})
+    finally:
+        pool.close()
+    starts = [(s, n) for s, n, _ in _starts(events)]
+    assert starts == [("mcp_start", "mcp_dart"), ("mcp_call", "mcp_dart"), ("mcp_call", "mcp_dart")]

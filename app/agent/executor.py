@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from app import flow
 from app.agent.tools import ToolResult, ToolSpec
 from app.agent.trace import ToolCallRecord, append_record
 
@@ -85,7 +86,13 @@ class ToolExecutor:
         return list(self._specs.values())
 
     def execute(self, name: str, arguments: dict) -> ToolResult:
-        result = self._run(name, arguments)
+        shown = json.dumps(arguments, ensure_ascii=False) if isinstance(arguments, dict) else repr(arguments)
+        with flow.step(
+            "tool_call", flow.tool_node(name), f"도구 실행 · {name}", frm="executor", tool=name,
+            detail={"인자": shown},
+        ) as s:
+            result = self._run(name, arguments)
+            s.done({"ok": result.ok, "결과": result.text[:200]})
         record = ToolCallRecord(
             seq=len(self.records) + 1,
             name=name,
