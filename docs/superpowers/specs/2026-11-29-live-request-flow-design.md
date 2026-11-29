@@ -109,7 +109,7 @@
 | DB | `neo4j` 그래프·벡터 DB (Neo4j) |
 | 외부 API | `dartapi` 전자공시 API (OpenDART) · `krx` 시세 데이터 (KRX·네이버 금융) · `tavily` 웹 검색 API (Tavily) |
 
-도구 이름에서 노드로 가는 표는 화면에 둔다. `dart_*` 이름은 `t_dart`로, `krx_*`는 `t_krx`로, `web_search`와 `calculate`는 `t_web`으로 간다.
+도구 이름에서 노드로 가는 표는 서버(`app/flow.py`의 `TOOL_NODES`)에 둔다. 도구 안에서 일어나는 하위 단계(벡터 검색 등)의 `from`을 실제 노드 ID로 채우려면 서버가 알아야 하기 때문이다(계획 단계에서 바꿈). `dart_*` 이름은 `t_dart`로, `krx_*`는 `t_krx`로, `web_search`와 `calculate`는 `t_web`으로, `list_recent_disclosures`는 `t_list` 최근 공시 목록으로 간다.
 
 로컬 답변 모델과 Claude 노드가 시안에 없던 것이므로, 빌더는 시안의 좌표를 넓혀 겹치지 않게 배치한다. 지금 요청이 쓰지 않는 provider 노드는 흐리게 둔다.
 
