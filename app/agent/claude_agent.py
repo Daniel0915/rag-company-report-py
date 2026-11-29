@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -22,6 +23,8 @@ from app.agent.tools import TOOL_NAMES
 from app.agent.trace import ToolCallRecord, TraceFollower, read_records
 from app.config import Settings
 from app.llm.claude_cli import parse_cli_json, subscription_env
+
+logger = logging.getLogger(__name__)
 
 MCP_SERVER_NAME = "company"
 
@@ -156,6 +159,13 @@ class _TraceEvents:
             self._drain()
 
     def _drain(self) -> None:
+        # 흐름 표시는 답변을 막지 않는다. 트레이스를 못 읽으면 기록만 하고 넘어간다.
+        try:
+            self._drain_lines()
+        except Exception:  # noqa: BLE001
+            logger.exception("트레이스를 흐름 이벤트로 바꾸지 못했습니다")
+
+    def _drain_lines(self) -> None:
         for line in self._follower.poll():
             name = str(line.get("name", ""))
             title = f"도구 실행 · {name}"
@@ -167,4 +177,4 @@ class _TraceEvents:
             event_id, _ = self._ids.pop(int(line.get("seq", 0)), (None, name))
             flow.emit("end" if line.get("ok") else "error", "tool_call", flow.tool_node(name), title,
                       frm="mcp_ours", tool=name, id=event_id,
-                      detail={"ok": line.get("ok"), "결과": str(line.get("result_text", ""))[:200]})
+                      detail={"ok": line.get("ok"), "결과": str(line.get("result_text", ""))})

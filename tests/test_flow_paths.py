@@ -285,3 +285,26 @@ def test_claude_agent_closes_unfinished_tool_as_error():
         run_claude_agent("q", "sys", CORP, Settings(_env_file=None), runner=_claude_runner(lines))
     tool = [(e.phase, e.node) for e in events if e.step == "tool_call"]
     assert tool == [("start", "t_search"), ("error", "t_search")]
+
+
+def test_tool_result_secret_on_truncation_boundary_is_hidden():
+    secret = "SECRETKEY1234567890"
+    text = "x" * 190 + secret  # 200자 경계에 걸친다
+    spec = ToolSpec("calculate", "", {"type": "object", "properties": {}}, lambda a: ToolResult(True, text))
+    events = []
+    with flow.recording(events.append, [secret]):
+        ToolExecutor([spec], max_calls=6).execute("calculate", {})
+    end = next(e for e in events if e.phase == "end")
+    assert "SECRETKEY" not in end.detail["결과"]
+
+
+def test_claude_trace_parse_error_does_not_fail_answer():
+    def runner(command, **kwargs):
+        cfg = json.loads(Path(command[command.index("--mcp-config") + 1]).read_text())
+        with open(cfg["mcpServers"]["company"]["env"]["AGENT_TRACE_PATH"], "a") as f:
+            f.write("{not json\n")
+        return subprocess.CompletedProcess(command, 0, '{"result": "답", "is_error": false}', "")
+
+    with flow.recording(lambda e: None):
+        result = run_claude_agent("q", "sys", CORP, Settings(_env_file=None), runner=runner)
+    assert result.answer == "답"

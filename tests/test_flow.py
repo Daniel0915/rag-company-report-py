@@ -95,3 +95,31 @@ def test_to_json_uses_from_key():
     data = events[0].to_json()
     assert data["from"] == "browser" and "frm" not in data
     assert set(data) == {"seq", "id", "t_ms", "phase", "step", "node", "from", "title", "detail", "tool"}
+
+
+def test_cancel_stops_at_next_step():
+    events = []
+    cancel = flow.CancelToken()
+    with flow.recording(events.append, cancel=cancel):
+        with flow.step("embed", "ollama_embed", "질문 임베딩"):
+            pass
+        cancel.set()
+        with pytest.raises(flow.FlowCancelled):
+            with flow.step("llm_call", "deepseek", "답변 생성"):
+                raise AssertionError("취소 뒤에는 실행되면 안 된다")
+    assert [(e.step, e.phase) for e in events] == [("embed", "start"), ("embed", "end")]
+
+
+def test_sink_is_called_in_seq_order_across_threads():
+    import threading
+
+    events = []
+    with flow.recording(events.append):
+        workers = [threading.Thread(target=__import__("contextvars").copy_context().run,
+                                    args=(lambda: [flow.emit("start", "x", "n", "t") for _ in range(200)],))
+                   for _ in range(4)]
+        for w in workers:
+            w.start()
+        for w in workers:
+            w.join()
+    assert [e.seq for e in events] == sorted(e.seq for e in events)

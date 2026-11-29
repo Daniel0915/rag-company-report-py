@@ -288,3 +288,28 @@ def test_chat_stream_rejects_missing_corp_code_before_streaming():
 def test_chat_endpoint_unchanged():
     res = _stream_client(chat=_StepChat()).post("/api/company-report/chat", json={"question": "q", "corpCode": "00126380"})
     assert res.json() == {"answer": "1,668원", "sources": []}
+
+
+def test_chat_stream_ends_even_if_answer_serialization_fails():
+    class BadResponse:
+        sources = []
+
+        def model_dump(self, **kw):
+            raise RuntimeError("serialize boom")
+
+    chat = MagicMock()
+    chat.chat.return_value = BadResponse()
+    res = _stream_client(chat=chat).post("/api/company-report/chat/stream", json={"question": "q", "corpCode": "00126380"})
+    assert _events(res.text)[-1] == ("error", {"detail": "답변 생성 실패"})
+
+
+def test_chat_stream_rejects_when_too_many_streams(monkeypatch):
+    import threading
+
+    monkeypatch.setattr(company_report, "_STREAM_SLOTS", threading.BoundedSemaphore(1))
+    company_report._STREAM_SLOTS.acquire()
+    try:
+        res = _stream_client(chat=_StepChat()).post("/api/company-report/chat/stream", json={"question": "q", "corpCode": "00126380"})
+    finally:
+        company_report._STREAM_SLOTS.release()
+    assert res.status_code == 429

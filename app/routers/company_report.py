@@ -87,50 +87,74 @@ def _sse(kind: str, data: dict) -> str:
     return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+# 스트리밍은 요청마다 스레드를 하나 쓴다. 한꺼번에 몰리면 받지 않는다.
+MAX_STREAMS = 8
+_STREAM_SLOTS = threading.BoundedSemaphore(MAX_STREAMS)
+
+
 @router.post("/api/company-report/chat/stream")
 async def chat_stream(request: ChatRequest, container: Container = Depends(get_container)) -> StreamingResponse:
     """/chat과 같은 답을 내되, 그동안 지나가는 단계를 흐름 이벤트(event: flow)로 흘린다.
-    마지막은 event: answer(ChatResponse) 또는 event: error다. 채팅 화면의 흐름 패널이 쓴다."""
+    마지막은 event: answer(ChatResponse) 또는 event: error다. 채팅 화면의 흐름 패널이 쓴다.
+    화면이 연결을 끊으면 다음 단계가 시작되기 전에 멈춘다(이미 시작한 LLM 호출은 끝까지 간다)."""
     top_k = 4 if request.topK <= 0 else min(max(request.topK, 1), 20)
     if request.agent and (not request.corpCode or not request.corpCode.strip()):
         raise HTTPException(status_code=400, detail="corpCode는 필수입니다")
+    if not _STREAM_SLOTS.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="동시에 처리 중인 질문이 많습니다. 잠시 뒤 다시 보내 주세요")
     items: queue.SimpleQueue = queue.SimpleQueue()
+    cancel = flow.CancelToken()
     secrets = secrets_of(container.settings)
+    failure = "에이전트 실행 실패" if request.agent else "답변 생성 실패"
+
+    def answer() -> dict:
+        if request.agent:
+            response = container.agent_service.chat(
+                request.question, request.corpCode, request.history, request.provider
+            )
+        else:
+            response = container.chat_service.chat(
+                request.question, request.corpCode, top_k, request.history, request.provider
+            )
+        flow.emit("end", "response", "browser", "응답 반환", frm="router", detail={"출처": len(response.sources)})
+        return response.model_dump(exclude_unset=True)
 
     def work() -> None:
-        with flow.recording(lambda e: items.put(("flow", e.to_json())), secrets):
-            flow.emit("start", "request", "router", "요청 도착", frm="browser",
-                      detail={"provider": request.provider or "local", "방식": "에이전트" if request.agent else "기본"})
-            try:
-                if request.agent:
-                    response = container.agent_service.chat(
-                        request.question, request.corpCode, request.history, request.provider
-                    )
-                else:
-                    response = container.chat_service.chat(
-                        request.question, request.corpCode, top_k, request.history, request.provider
-                    )
-            except ValueError as e:
-                if request.agent:
-                    logger.exception("에이전트 실행 실패")
-                    items.put(("error", {"detail": "에이전트 실행 실패"}))
-                else:
-                    items.put(("error", {"detail": str(e)}))
-            except Exception:  # noqa: BLE001 - 내부 문구(키가 섞일 수 있음)는 화면에 내보내지 않는다
-                logger.exception("스트리밍 답변 실패")
-                items.put(("error", {"detail": "에이전트 실행 실패" if request.agent else "답변 생성 실패"}))
-            else:
-                flow.emit("end", "response", "browser", "응답 반환", frm="router",
-                          detail={"출처": len(response.sources)})
-                items.put(("answer", response.model_dump(exclude_unset=True)))
-        items.put(None)
+        try:
+            with flow.recording(lambda e: items.put(("flow", e.to_json())), secrets, cancel):
+                flow.emit("start", "request", "router", "요청 도착", frm="browser",
+                          detail={"provider": request.provider or "local", "방식": "에이전트" if request.agent else "기본"})
+                try:
+                    items.put(("answer", answer()))
+                except flow.FlowCancelled:
+                    logger.info("화면 연결이 끊겨 답변을 멈췄습니다")
+                except ValueError as e:
+                    if request.agent:
+                        logger.exception("에이전트 실행 실패")
+                    items.put(("error", {"detail": failure if request.agent else str(e)}))
+                except Exception:  # noqa: BLE001 - 내부 문구(키가 섞일 수 있음)는 화면에 내보내지 않는다
+                    logger.exception("스트리밍 답변 실패")
+                    items.put(("error", {"detail": failure}))
+        finally:
+            items.put(None)  # 어떤 경우에도 스트림을 끝낸다
+            _STREAM_SLOTS.release()
 
     # 채팅 서비스는 동기 코드라 스레드에서 돌린다. 수집기(ContextVar)가 보이도록 컨텍스트를 복사한다.
-    threading.Thread(target=copy_context().run, args=(work,), daemon=True).start()
+    try:
+        threading.Thread(target=copy_context().run, args=(work,), daemon=True).start()
+    except BaseException:
+        _STREAM_SLOTS.release()
+        raise
 
     async def stream():
-        while (item := await asyncio.to_thread(items.get)) is not None:
-            yield _sse(*item)
+        finished = False
+        try:
+            while (item := await asyncio.to_thread(items.get)) is not None:
+                yield _sse(*item)
+            finished = True
+        finally:
+            if not finished:
+                cancel.set()  # 화면이 연결을 끊었다
 
     return StreamingResponse(
         stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}

@@ -72,10 +72,19 @@ class FlowEvent:
         }
 
 
+class FlowCancelled(Exception):
+    """화면이 연결을 끊어 요청을 멈출 때. 다음 단계가 시작되기 전에 난다."""
+
+
+class CancelToken(threading.Event):
+    """요청을 멈추라는 신호. 스트리밍 엔드포인트가 화면 연결이 끊기면 켠다."""
+
+
 @dataclass
 class _Recorder:
     sink: Callable[[FlowEvent], None]
     secrets: tuple[str, ...]
+    cancel: CancelToken | None = None
     started: float = field(default_factory=time.monotonic)
     seq: int = 0
     last_id: int = 0
@@ -98,8 +107,10 @@ _parents: ContextVar[tuple[str, ...]] = ContextVar("flow_parents", default=())
 
 
 @contextmanager
-def recording(sink: Callable[[FlowEvent], None], secrets: Sequence[str] = ()) -> Iterator[None]:
-    token = _recorder.set(_Recorder(sink, tuple(secrets)))
+def recording(
+    sink: Callable[[FlowEvent], None], secrets: Sequence[str] = (), cancel: CancelToken | None = None
+) -> Iterator[None]:
+    token = _recorder.set(_Recorder(sink, tuple(secrets), cancel))
     try:
         yield
     finally:
@@ -138,10 +149,11 @@ def emit(
             detail=rec.clean(detail),
             tool=tool,
         )
-    try:
-        rec.sink(event)
-    except Exception:  # noqa: BLE001 - 흐름 표시가 답변을 막지 않게 한다
-        logger.exception("흐름 이벤트 전달 실패")
+        # 잠금 안에서 넘겨야 두 스레드(Claude 트레이스 읽기, 요청)의 이벤트가 seq 순서대로 도착한다
+        try:
+            rec.sink(event)
+        except Exception:  # noqa: BLE001 - 흐름 표시가 답변을 막지 않게 한다
+            logger.exception("흐름 이벤트 전달 실패")
     return id
 
 
@@ -166,9 +178,12 @@ def step(
     """start를 내고, 블록이 끝나면 걸린 시간과 함께 end를, 예외면 error를 낸다.
     frm을 주지 않으면 지금 열려 있는 가장 안쪽 단계의 노드가 출발점이다."""
     handle = StepHandle()
-    if _recorder.get() is None:
+    rec = _recorder.get()
+    if rec is None:
         yield handle
         return
+    if rec.cancel is not None and rec.cancel.is_set():
+        raise FlowCancelled(title)
     parents = _parents.get()
     source = frm if frm is not None else (parents[-1] if parents else None)
     started = time.monotonic()

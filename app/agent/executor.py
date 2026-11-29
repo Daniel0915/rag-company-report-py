@@ -94,7 +94,7 @@ class ToolExecutor:
             if self._trace_path is not None:
                 append_start(self._trace_path, len(self.records) + 1, name, arguments if isinstance(arguments, dict) else {})
             result = self._run(name, arguments)
-            s.done({"ok": result.ok, "결과": result.text[:200]})
+            s.done({"ok": result.ok, "결과": result.text})  # 자르기는 수집기가 키를 가린 뒤에 한다
         record = ToolCallRecord(
             seq=len(self.records) + 1,
             name=name,

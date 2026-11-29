@@ -33,8 +33,13 @@ def read_records(path: str | Path) -> list[ToolCallRecord]:
     p = Path(path)
     if not p.exists():
         return []
+    lines = []
     with open(p, encoding="utf-8") as f:
-        lines = [json.loads(line) for line in f if line.strip()]
+        for raw in f:
+            try:
+                lines.append(json.loads(raw))
+            except ValueError:
+                continue  # 깨진 줄은 건너뛴다(흐름 표시용 기록 때문에 답변이 실패하면 안 된다)
     return [ToolCallRecord(**line) for line in lines if line.get("phase") != "start"]
 
 
@@ -55,4 +60,10 @@ class TraceFollower:
         if end < 0:
             return []
         self._offset += end + 1
-        return [json.loads(line) for line in chunk[: end + 1].decode("utf-8").splitlines() if line.strip()]
+        lines = []
+        for raw in chunk[: end + 1].decode("utf-8", errors="replace").splitlines():
+            try:
+                lines.append(json.loads(raw))
+            except ValueError:
+                continue  # 깨진 줄 하나 때문에 나머지 줄을 잃지 않는다
+        return lines
