@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
+import queue
+import threading
+from contextvars import copy_context
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+
+from app import flow
+from app.agent.mcp_pool import secrets_of
 
 from app.dependencies import Container, get_container
 from app.ingest.lock import IngestBusyError
@@ -72,3 +81,57 @@ def chat(request: ChatRequest, container: Container = Depends(get_container)) ->
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+def _sse(kind: str, data: dict) -> str:
+    return f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@router.post("/api/company-report/chat/stream")
+async def chat_stream(request: ChatRequest, container: Container = Depends(get_container)) -> StreamingResponse:
+    """/chat과 같은 답을 내되, 그동안 지나가는 단계를 흐름 이벤트(event: flow)로 흘린다.
+    마지막은 event: answer(ChatResponse) 또는 event: error다. 채팅 화면의 흐름 패널이 쓴다."""
+    top_k = 4 if request.topK <= 0 else min(max(request.topK, 1), 20)
+    if request.agent and (not request.corpCode or not request.corpCode.strip()):
+        raise HTTPException(status_code=400, detail="corpCode는 필수입니다")
+    items: queue.SimpleQueue = queue.SimpleQueue()
+    secrets = secrets_of(container.settings)
+
+    def work() -> None:
+        with flow.recording(lambda e: items.put(("flow", e.to_json())), secrets):
+            flow.emit("start", "request", "router", "요청 도착", frm="browser",
+                      detail={"provider": request.provider or "local", "방식": "에이전트" if request.agent else "기본"})
+            try:
+                if request.agent:
+                    response = container.agent_service.chat(
+                        request.question, request.corpCode, request.history, request.provider
+                    )
+                else:
+                    response = container.chat_service.chat(
+                        request.question, request.corpCode, top_k, request.history, request.provider
+                    )
+            except ValueError as e:
+                if request.agent:
+                    logger.exception("에이전트 실행 실패")
+                    items.put(("error", {"detail": "에이전트 실행 실패"}))
+                else:
+                    items.put(("error", {"detail": str(e)}))
+            except Exception:  # noqa: BLE001 - 내부 문구(키가 섞일 수 있음)는 화면에 내보내지 않는다
+                logger.exception("스트리밍 답변 실패")
+                items.put(("error", {"detail": "에이전트 실행 실패" if request.agent else "답변 생성 실패"}))
+            else:
+                flow.emit("end", "response", "browser", "응답 반환", frm="router",
+                          detail={"출처": len(response.sources)})
+                items.put(("answer", response.model_dump(exclude_unset=True)))
+        items.put(None)
+
+    # 채팅 서비스는 동기 코드라 스레드에서 돌린다. 수집기(ContextVar)가 보이도록 컨텍스트를 복사한다.
+    threading.Thread(target=copy_context().run, args=(work,), daemon=True).start()
+
+    async def stream():
+        while (item := await asyncio.to_thread(items.get)) is not None:
+            yield _sse(*item)
+
+    return StreamingResponse(
+        stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )

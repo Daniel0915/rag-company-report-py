@@ -215,3 +215,76 @@ def test_agent_web_source_serializes_all_source_keys():
 
     assert set(source) == {"corpName", "reportNm", "rceptNo", "sectionTitle", "docType"}
     assert source["docType"] == "WEB"
+
+
+# ---------- 채팅 스트리밍 ----------
+import json
+
+from app import flow
+from app.config import Settings
+from app.models import ChatResponse
+
+
+def _stream_client(chat=None, agent=None) -> TestClient:
+    app = FastAPI()
+    app.include_router(company_report.router)
+    container = SimpleNamespace(chat_service=chat, agent_service=agent, settings=Settings(_env_file=None))
+    app.dependency_overrides[get_container] = lambda: container
+    return TestClient(app)
+
+
+def _events(text: str) -> list[tuple[str, dict]]:
+    out = []
+    for block in text.strip().split("\n\n"):
+        lines = dict(line.split(": ", 1) for line in block.splitlines())
+        out.append((lines["event"], json.loads(lines["data"])))
+    return out
+
+
+class _StepChat:
+    def chat(self, question, corp_code, top_k, history, provider):
+        with flow.step("service", "chatsvc", "기본 경로", frm="router"):
+            return ChatResponse(answer="1,668원", sources=[])
+
+
+def test_chat_stream_emits_flow_then_answer():
+    res = _stream_client(chat=_StepChat()).post(
+        "/api/company-report/chat/stream", json={"question": "배당?", "corpCode": "00126380"}
+    )
+    assert res.status_code == 200 and res.headers["content-type"].startswith("text/event-stream")
+    events = _events(res.text)
+    kinds = [k for k, _ in events]
+    assert kinds[-1] == "answer" and events[-1][1]["answer"] == "1,668원"
+    flows = [d for k, d in events if k == "flow"]
+    assert [(d["step"], d["phase"]) for d in flows] == [
+        ("request", "start"), ("service", "start"), ("service", "end"), ("response", "end"),
+    ]
+
+
+def test_chat_stream_emits_error_event_on_failure():
+    agent = MagicMock()
+    agent.chat.side_effect = RuntimeError("boom with secret")
+    res = _stream_client(agent=agent).post(
+        "/api/company-report/chat/stream", json={"question": "q", "corpCode": "00126380", "agent": True}
+    )
+    kind, data = _events(res.text)[-1]
+    assert kind == "error" and data["detail"] == "에이전트 실행 실패" and "secret" not in res.text
+
+
+def test_chat_stream_value_error_message_is_shown():
+    chat = MagicMock()
+    chat.chat.side_effect = ValueError("corpCode는 필수입니다")
+    res = _stream_client(chat=chat).post("/api/company-report/chat/stream", json={"question": "q", "corpCode": "x"})
+    assert _events(res.text)[-1] == ("error", {"detail": "corpCode는 필수입니다"})
+
+
+def test_chat_stream_rejects_missing_corp_code_before_streaming():
+    res = _stream_client(agent=MagicMock()).post(
+        "/api/company-report/chat/stream", json={"question": "q", "corpCode": " ", "agent": True}
+    )
+    assert res.status_code == 400
+
+
+def test_chat_endpoint_unchanged():
+    res = _stream_client(chat=_StepChat()).post("/api/company-report/chat", json={"question": "q", "corpCode": "00126380"})
+    assert res.json() == {"answer": "1,668원", "sources": []}
