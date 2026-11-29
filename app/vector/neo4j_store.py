@@ -9,6 +9,7 @@ from typing import Any
 
 from neo4j import Driver
 
+from app import flow
 from app.llm.ollama import OllamaClient
 from app.vector.document import Document
 
@@ -88,7 +89,8 @@ class Neo4jVectorStore:
         대한 WHERE절로 적용되는 post-filter라(Spring AI와 동일), 필터를 걸 때는 호출부가
         top_k를 넉넉히 키워서 불러야 한다.
         """
-        embedding = self._embedding.embed_one(query)
+        with flow.step("embed", "ollama_embed", "질문 임베딩", detail={"질의": query}):
+            embedding = self._embedding.embed_one(query)
 
         where_clauses = ["score >= $threshold"]
         params: dict[str, Any] = {
@@ -107,10 +109,15 @@ class Neo4jVectorStore:
             f"WHERE {' AND '.join(where_clauses)} "
             "RETURN node, score ORDER BY score DESC"
         )
-        with self._driver.session() as session:
-            records = list(session.run(cypher, **params))
-
-        return [_to_document(record["node"], record["score"]) for record in records]
+        with flow.step("vector_search", "neo4j", "벡터 검색", detail={"top_k": top_k}) as s:
+            with self._driver.session() as session:
+                records = list(session.run(cypher, **params))
+            documents = [_to_document(record["node"], record["score"]) for record in records]
+            s.done({
+                "찾은 청크": len(documents),
+                "섹션": " · ".join(str(d.metadata.get("section_title") or "") for d in documents[:3]),
+            })
+        return documents
 
     def delete(self, ids: list[str]) -> None:
         if not ids:

@@ -18,6 +18,7 @@ import logging
 import re
 from dataclasses import dataclass
 
+from app import flow
 from app.llm.claude_cli import ClaudeCliClient
 from app.llm.openai_compat import OpenAICompatClient
 from app.llm.ollama import OllamaClient
@@ -127,22 +128,22 @@ class CompanyChatService:
         if not corp_code or not corp_code.strip():
             raise ValueError("corpCode는 필수입니다")
         llm = _normalize_provider(provider)
+        with flow.step("service", "chatsvc", "기본 경로", frm="router", detail={"provider": llm}):
+            search_query = self.rewrite_query(question, history, llm) if history else question
+            context = self.retrieve(search_query, corp_code, top_k, news_query=question)
+            answer = self.answer(question, corp_code, context, provider, search_query=search_query)
 
-        search_query = self.rewrite_query(question, history, llm) if history else question
-        context = self.retrieve(search_query, corp_code, top_k, news_query=question)
-        answer = self.answer(question, corp_code, context, provider, search_query=search_query)
-
-        sources = [
-            SourceItem(
-                corpName=_meta_str(d, "corp_name"),
-                reportNm=_meta_str(d, "report_nm"),
-                rceptNo=_meta_str(d, "rcept_no"),
-                sectionTitle=_meta_str(d, "section_title"),
-                docType=d.metadata.get("doc_type"),
-            )
-            for d in context
-        ]
-        return ChatResponse(answer=answer.text, sources=sources)
+            sources = [
+                SourceItem(
+                    corpName=_meta_str(d, "corp_name"),
+                    reportNm=_meta_str(d, "report_nm"),
+                    rceptNo=_meta_str(d, "rcept_no"),
+                    sectionTitle=_meta_str(d, "section_title"),
+                    docType=d.metadata.get("doc_type"),
+                )
+                for d in context
+            ]
+            return ChatResponse(answer=answer.text, sources=sources)
 
     def retrieve(
         self,
@@ -193,20 +194,25 @@ class CompanyChatService:
             context=_build_context_text(context),
             graph=self._build_graph_text(corp_code, search_query or question, llm, context),
         )
-        if llm == "local":
-            reply = self._ollama.chat(system_prompt, question)
-            return Answer(text=reply.content, prompt_tokens=reply.prompt_eval_count)
-        return Answer(text=self._complete(llm, system_prompt, question), prompt_tokens=None)
+        with flow.step("llm_call", flow.PROVIDER_NODES[llm], "답변 생성") as s:
+            if llm == "local":
+                reply = self._ollama.chat(system_prompt, question)
+                s.done({"입력 토큰": reply.prompt_eval_count})
+                return Answer(text=reply.content, prompt_tokens=reply.prompt_eval_count)
+            return Answer(text=self._complete(llm, system_prompt, question), prompt_tokens=None)
 
     def rewrite_query(self, question: str, history: list[ChatTurnDto], llm: str) -> str:
         history_text = "\n".join(
             ("사용자: " if turn.role == "user" else "어시스턴트: ") + turn.content
             for turn in history
         )
-        rewritten = self._complete(
-            llm, "", REWRITE_PROMPT_TEMPLATE.format(history=history_text, question=question)
-        )
-        return rewritten.strip() if rewritten and rewritten.strip() else question
+        with flow.step("rewrite", flow.PROVIDER_NODES[llm], "질문 다시 쓰기") as s:
+            rewritten = self._complete(
+                llm, "", REWRITE_PROMPT_TEMPLATE.format(history=history_text, question=question)
+            )
+            result = rewritten.strip() if rewritten and rewritten.strip() else question
+            s.done({"다시 쓴 질문": result})
+        return result
 
     def _complete(self, llm: str, system_prompt: str, user_prompt: str) -> str:
         if llm == "claude":
@@ -233,7 +239,8 @@ class CompanyChatService:
         if cypher:
             log.info("[Text2Cypher] generated query: %s", cypher)
             try:
-                result = self._graph.run_read_only_query(cypher)
+                with flow.step("cypher", "neo4j", "Cypher 실행", detail={"Cypher": cypher}):
+                    result = self._graph.run_read_only_query(cypher)
                 if result is not None:
                     log.info(
                         "[Text2Cypher] execution succeeded, %d char(s) of result used", len(result)
@@ -250,11 +257,13 @@ class CompanyChatService:
 
     def _generate_graph_query(self, corp_code: str, question: str, llm: str) -> str | None:
         try:
-            raw = self._complete(
-                llm,
-                "",
-                CYPHER_ROUTER_PROMPT_TEMPLATE.format(corp_code=corp_code, question=question),
-            )
+            with flow.step("text2cypher", flow.PROVIDER_NODES[llm], "Text2Cypher 판단") as s:
+                raw = self._complete(
+                    llm,
+                    "",
+                    CYPHER_ROUTER_PROMPT_TEMPLATE.format(corp_code=corp_code, question=question),
+                )
+                s.done({"결과": (raw or "").strip() or "NONE"})
         except Exception as e:  # noqa: BLE001 - 라우터 호출 실패도 폴백으로 흡수한다
             log.info("[Text2Cypher] router call failed (%s)", e)
             return None
@@ -281,9 +290,11 @@ class CompanyChatService:
             log.info("[VectorCypher] no D-type/NEWS chunks in retrieved context, skipping graph expansion")
             return "(검색된 근거 청크에서 확장할 그래프 정보 없음)"
 
-        rows = self._graph.expand_retrieved_context(
-            corp_code, rcept_nos, article_urls, VECTOR_CYPHER_LIMIT
-        )
+        with flow.step("vector_cypher", "neo4j", "그래프 확장 (VectorCypher)") as s:
+            rows = self._graph.expand_retrieved_context(
+                corp_code, rcept_nos, article_urls, VECTOR_CYPHER_LIMIT
+            )
+            s.done({"행 수": len(rows)})
         log.info(
             "[VectorCypher] expanded %d row(s) from %d rcept_no(s) / %d article_url(s)",
             len(rows),
