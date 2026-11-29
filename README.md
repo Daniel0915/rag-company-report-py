@@ -229,17 +229,15 @@ uvicorn app.main:app --port 8080
 pytest
 ```
 
-`static/`은 원 프로젝트([rag-company-report](https://github.com/Daniel0915/rag-company-report))의
-`frontend/`(Vue)를 빌드한 결과물을 그대로 가져온 것이라, 이 저장소에는 프론트엔드
-소스가 없습니다. 프론트엔드를 수정하려면 원 프로젝트에서 빌드한 뒤 결과물을
-`static/`에 덮어씁니다:
+화면 원본(Vue 3 + Vite)은 이 저장소의 `frontend/`에 있습니다. 2026-11-29에 원 프로젝트
+([rag-company-report](https://github.com/Daniel0915/rag-company-report))의 `frontend/`
+(커밋 `21e0509`)를 옮겨 왔고, 이제 원 프로젝트 쪽은 이 서버의 원본이 아닙니다. 빌드하면
+결과물이 `static/`에 바로 생기고, 서버는 그 파일을 그대로 서빙합니다. 빌드 결과도 커밋합니다.
 
 ```bash
-cd ../rag-company-report/frontend
-npm install
-npm run build   # 결과물이 src/main/resources/static 으로 출력됨
-rm -rf ../../rag-company-report-py/static
-cp -r ../src/main/resources/static ../../rag-company-report-py/static
+cd frontend
+npm ci
+npm run build   # 결과물이 ../static 으로 출력됨 (static/을 비우고 새로 씀)
 ```
 
 ### 3) 사용 순서

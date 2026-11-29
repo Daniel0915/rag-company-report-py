@@ -1,0 +1,394 @@
+<!doctype html>
+<!--
+  PROTOTYPE (버려도 되는 시안). 요청 흐름 시각화를 "실시간"과 "다시 재생" 두 방식으로 비교한다.
+  ?variant=A(실시간) | ?variant=B(다시 재생). 하단 막대나 ←/→ 키로 바꾼다.
+  데이터는 실제 실행 기록을 본뜬 시뮬레이션이다. 서버에 요청을 보내지 않는다.
+-->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>요청 흐름 시안</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1d2433; --muted: #6b7385; --line: #d9dde5;
+    --app: #3b6fd8; --model: #8a4fd6; --tool: #12937f; --mcp: #d9822b; --ext: #6b7385; --db: #b0413e; --client: #2f3b52;
+    --active: #ff5a36; --done: #1d2433; --dim: #c9ced8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --client: #c3cad8; --bg: #11141a; --panel: #1a1f28; --ink: #e8ebf2; --muted: #98a0b3; --line: #2c3340; --done: #e8ebf2; --dim: #3a4250; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+  .proto-tag { position: fixed; top: 8px; right: 12px; font-size: 11px; color: var(--muted); }
+  header { padding: 16px 20px 8px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0 12px 0 0; }
+  select, button, input { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--app); color: #fff; border-color: var(--app); }
+  button:disabled { opacity: .45; cursor: default; }
+  input.q { flex: 1; min-width: 260px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  svg text { fill: var(--ink); font-size: 11.5px; }
+  .node rect { fill: var(--panel); stroke-width: 1.6; transition: all .25s; }
+  .node .ntype { font-size: 9.5px; font-weight: 600; letter-spacing: .02em; }
+  .node .nko { font-size: 12px; font-weight: 600; }
+  .node .nen { font-size: 10px; fill: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+  .region rect { fill: none; stroke-width: 1.3; stroke-dasharray: 6 5; opacity: .7; }
+  .region text { font-size: 11px; font-weight: 600; }
+  .region.dim { opacity: .35; }
+  .node.dim { opacity: .35; }
+  .node.done rect { stroke-width: 2.2; }
+  .node.active rect { stroke: var(--active) !important; stroke-width: 3; filter: drop-shadow(0 0 8px rgba(255,90,54,.55)); }
+  .node.active { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .75; } }
+  .edge { fill: none; stroke: var(--dim); stroke-width: 1.4; transition: stroke .25s; }
+  .edge.done { stroke: var(--done); stroke-width: 1.8; }
+  .edge.active { stroke: var(--active); stroke-width: 2.6; stroke-dasharray: 7 5; animation: flow .6s linear infinite; }
+  @keyframes flow { to { stroke-dashoffset: -12; } }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); padding: 6px 20px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .answer { padding: 12px 16px; white-space: pre-wrap; }
+  .answer .src { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: 11px; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .muted { color: var(--muted); }
+  code, pre { font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-all; }
+
+  /* A: 실시간 */
+  .live { display: grid; grid-template-columns: 1fr 340px; gap: 14px; padding: 8px 20px 90px; }
+  .live .status { padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; }
+  .live .status b { color: var(--active); }
+  .log { padding: 10px 12px; height: 560px; overflow: auto; }
+  .log .row { padding: 6px 0; border-bottom: 1px dashed var(--line); animation: slidein .25s ease-out; }
+  .log .row .t { color: var(--muted); font-size: 11px; margin-right: 6px; }
+  @keyframes slidein { from { opacity: 0; transform: translateY(-4px); } }
+
+  /* B: 다시 재생 */
+  .replay { padding: 8px 20px 90px; display: grid; grid-template-columns: 300px 1fr 330px; gap: 14px; }
+  .replay .top { grid-column: 1 / -1; }
+  .steps { padding: 8px; max-height: 640px; overflow: auto; }
+  .step { display: grid; grid-template-columns: 22px 1fr; gap: 6px; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+  .step:hover { background: var(--bg); }
+  .step.cur { background: rgba(255,90,54,.12); outline: 1px solid var(--active); }
+  .step.future { opacity: .45; }
+  .step .n { font-weight: 600; color: var(--muted); }
+  .step .bar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 4px; position: relative; }
+  .step .bar span { position: absolute; top: 0; height: 4px; border-radius: 2px; background: var(--muted); }
+  .step.cur .bar span { background: var(--active); }
+  .detail { padding: 12px 14px; }
+  .detail h3 { margin: 0 0 4px; font-size: 15px; }
+  .detail dl { margin: 10px 0 0; }
+  .detail dt { font-size: 11px; color: var(--muted); margin-top: 10px; }
+  .detail dd { margin: 2px 0 0; }
+  .transport { display: flex; gap: 6px; align-items: center; padding: 8px 12px; margin-top: 10px; }
+  .transport input[type=range] { flex: 1; }
+
+  /* 시안 전환 막대 (디자인 대상 아님) */
+  .switcher { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #111; color: #fff; border-radius: 99px; padding: 6px 8px; display: flex; gap: 8px; align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,.35); z-index: 10; }
+  .switcher button { background: transparent; color: #fff; border: 0; font-size: 16px; padding: 4px 10px; }
+  .switcher span { min-width: 150px; text-align: center; font-size: 13px; }
+  @media (max-width: 1100px) { .live, .replay { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="proto-tag">PROTOTYPE · 시뮬레이션 데이터</div>
+<header>
+  <h1 id="title"></h1>
+  <select id="scenario">
+    <option value="agent">에이전트 · DeepSeek</option>
+    <option value="basic">기본 · DeepSeek</option>
+  </select>
+  <input class="q" id="question" readonly>
+</header>
+<div class="legend">
+  <span><i style="background:var(--client)"></i>클라이언트</span>
+  <span><i style="background:var(--app)"></i>애플리케이션</span>
+  <span><i style="background:var(--tool)"></i>도구</span>
+  <span><i style="background:var(--model)"></i>LLM·임베딩</span>
+  <span><i style="background:var(--mcp)"></i>외부 MCP 서버</span>
+  <span><i style="background:var(--db)"></i>DB</span>
+  <span><i style="background:var(--ext)"></i>외부 API</span>
+  <span><i style="background:var(--active)"></i>지금 실행 중</span>
+</div>
+<main id="root"></main>
+<div class="switcher">
+  <button id="prev" title="이전 시안 (←)">←</button>
+  <span id="vlabel"></span>
+  <button id="next" title="다음 시안 (→)">→</button>
+</div>
+
+<script>
+// ---------- 노드 배치 (architecture.md의 구성을 단순화) ----------
+const NODES = {
+  browser:  { x: 70,   y: 380, kind: "client", type: "클라이언트",     ko: "채팅 화면",         en: "Browser" },
+  router:   { x: 260,  y: 380, kind: "app",    type: "애플리케이션",   ko: "API 라우터",        en: "FastAPI /chat" },
+  chatsvc:  { x: 440,  y: 250, kind: "app",    type: "애플리케이션",   ko: "기본 답변 서비스",  en: "CompanyChatService" },
+  agentsvc: { x: 440,  y: 520, kind: "app",    type: "애플리케이션",   ko: "에이전트 서비스",   en: "AgentService" },
+  executor: { x: 620,  y: 520, kind: "app",    type: "애플리케이션",   ko: "도구 실행기",       en: "ToolExecutor" },
+  t_search: { x: 800,  y: 250, kind: "tool",   type: "도구",           ko: "공시 검색",         en: "search_disclosures" },
+  t_graph:  { x: 800,  y: 316, kind: "tool",   type: "도구",           ko: "지분 그래프 조회",  en: "query_ownership_graph" },
+  t_fin:    { x: 800,  y: 382, kind: "tool",   type: "도구",           ko: "재무 조회",         en: "get_financials" },
+  t_dart:   { x: 800,  y: 448, kind: "tool",   type: "외부 MCP 도구",  ko: "배당 외 DART 3개",  en: "dart_dividend 외" },
+  t_krx:    { x: 800,  y: 514, kind: "tool",   type: "외부 MCP 도구",  ko: "주가 조회",         en: "krx_stock_price" },
+  t_web:    { x: 800,  y: 580, kind: "tool",   type: "도구",           ko: "웹 검색·계산",      en: "web_search, calculate" },
+  ollama:   { x: 620,  y: 90,  kind: "model",  type: "LLM · 로컬",     ko: "임베딩 모델",       en: "Ollama bge-m3" },
+  deepseek: { x: 800,  y: 90,  kind: "model",  type: "LLM · 외부 API", ko: "답변 모델",         en: "DeepSeek API" },
+  mcp_dart: { x: 1000, y: 448, kind: "mcp",    type: "MCP 서버",       ko: "전자공시 MCP 서버", en: "opendart-mcp" },
+  mcp_krx:  { x: 1000, y: 514, kind: "mcp",    type: "MCP 서버",       ko: "시세 MCP 서버",     en: "pykrx-mcp" },
+  neo4j:    { x: 1200, y: 260, kind: "db",     type: "DB",             ko: "그래프·벡터 DB",    en: "Neo4j" },
+  dartapi:  { x: 1200, y: 400, kind: "ext",    type: "외부 API",       ko: "전자공시 API",      en: "OpenDART" },
+  krx:      { x: 1200, y: 514, kind: "ext",    type: "외부 API",       ko: "시세 데이터",       en: "KRX·네이버 금융" },
+  tavily:   { x: 1200, y: 580, kind: "ext",    type: "외부 API",       ko: "웹 검색 API",       en: "Tavily" },
+};
+// 점선 영역. 노드 묶음의 테두리를 계산해서 그린다.
+const REGIONS = [
+  { label: "클라이언트", kind: "client", ids: ["browser"] },
+  { label: "애플리케이션 · FastAPI 서버 프로세스", kind: "app", ids: ["router", "chatsvc", "agentsvc", "executor", "t_search", "t_graph", "t_fin", "t_dart", "t_krx", "t_web"] },
+  { label: "LLM · 임베딩", kind: "model", ids: ["ollama", "deepseek"] },
+  { label: "외부 MCP 서버 · 별도 프로세스(uvx)", kind: "mcp", ids: ["mcp_dart", "mcp_krx"] },
+  { label: "DB", kind: "db", ids: ["neo4j"] },
+  { label: "외부 API", kind: "ext", ids: ["dartapi", "krx", "tavily"] },
+];
+const W = 150, H = 56;
+
+// ---------- 시나리오: 단계마다 시작 시각(ms), 걸린 시간, 지나는 선, 실행 중인 노드, 세부 ----------
+const SCENARIOS = {
+  agent: {
+    question: "삼성전자 2026년 11월 20일 종가와 2025년 주당 배당금 알려줘",
+    answer: "2026년 11월 20일 종가는 180,900원입니다(전일 대비 -8.36%).\n2025년 보통주 주당 현금배당금은 1,668원입니다(2025 사업보고서).",
+    sources: ["KRX 시세 (pykrx) 2026-11-20", "DART API · 배당 · 20260310002820"],
+    steps: [
+      { t: 0, d: 40, node: "router", edges: [["browser", "router"]], title: "요청 도착",
+        detail: { "HTTP": "POST /api/company-report/chat", "본문": '{"question": "…", "corpCode": "00126380", "provider": "deepseek", "agent": true}' } },
+      { t: 40, d: 60, node: "agentsvc", edges: [["router", "agentsvc"]], title: "에이전트 경로 선택",
+        detail: { "이유": "agent=true", "시스템 프롬프트": "현재 기업 삼성전자, 도구 사용 규칙 7개", "모델에게 보낼 도구": "11개 (기본 6 + 외부 MCP 5)" } },
+      { t: 100, d: 1250, node: "deepseek", edges: [["agentsvc", "deepseek"]], title: "DeepSeek 호출 #1",
+        detail: { "보낸 것": "시스템 프롬프트 + 질문 + 도구 정의 11개 (입력 2,940토큰)", "받은 것": 'tool_calls: krx_stock_price({"start_date": "2026-11-20", "end_date": "2026-11-20"})' } },
+      { t: 1350, d: 30, node: "executor", edges: [["agentsvc", "executor"]], title: "도구 실행기 · 인자 검사",
+        detail: { "검사": "스키마 일치, 기간 31일 이하", "호출 수": "1 / 6" } },
+      { t: 1380, d: 650, node: "mcp_krx", edges: [["executor", "t_krx"], ["t_krx", "mcp_krx"]], title: "pykrx-mcp 서버 띄우기 + tools/call",
+        detail: { "처음 호출": "uvx --with \"mcp<2\" pykrx-mcp@0.1.3 실행 (약 0.6초)", "MCP 요청": 'tools/call get_stock_ohlcv {"ticker": "005930", "start_date": "20261120", "end_date": "20261120"}', "종목코드": "모델은 모름. 우리가 워치리스트에서 넣음" } },
+      { t: 2030, d: 380, node: "krx", edges: [["mcp_krx", "krx"]], title: "KRX 시세 조회",
+        detail: { "결과": "시가 188,100 · 고가 189,300 · 저가 180,100 · 종가 180,900 · 거래량 17,713,847", "모델에게 준 텍스트": '{"columns":["날짜","시가","고가","저가","종가","거래량","등락률"],"rows":[["2026-11-20",188100,189300,180100,180900,17713847,-8.36]]}' } },
+      { t: 2410, d: 1050, node: "deepseek", edges: [["executor", "agentsvc"], ["agentsvc", "deepseek"]], title: "DeepSeek 호출 #2",
+        detail: { "보낸 것": "지금까지 대화 + 도구 결과 1개", "받은 것": 'tool_calls: dart_dividend({"year": 2025})' } },
+      { t: 3460, d: 520, node: "mcp_dart", edges: [["agentsvc", "executor"], ["executor", "t_dart"], ["t_dart", "mcp_dart"]], title: "opendart-mcp 서버 띄우기 + tools/call",
+        detail: { "처음 호출": "uvx --with \"mcp<2\" opendart-mcp@0.1.0 실행 (약 0.3초)", "MCP 요청": 'tools/call get_dividend_info {"corp_code": "00126380", "bsns_year": "2025", "reprt_code": "11011"}', "DART 키": "이 서버에만 환경변수로 넘김. 결과·로그에서는 가림", "호출 수": "2 / 6" } },
+      { t: 3980, d: 300, node: "dartapi", edges: [["mcp_dart", "dartapi"]], title: "OpenDART 배당 API",
+        detail: { "결과": "보통주 주당 현금배당금 1,668원 · 우선주 1,669원", "접수번호": "20260310002820" } },
+      { t: 4280, d: 600, node: "deepseek", edges: [["executor", "agentsvc"], ["agentsvc", "deepseek"]], title: "DeepSeek 호출 #3 · 최종 답변",
+        detail: { "보낸 것": "도구 결과 2개", "받은 것": "도구 호출 없이 답변 텍스트 (출력 180토큰)" } },
+      { t: 4880, d: 40, node: "browser", edges: [["agentsvc", "router"], ["router", "browser"]], title: "응답 반환",
+        detail: { "answer": "종가 180,900원, 배당 1,668원", "sources": "KRX, DART_API", "toolCalls": "krx_stock_price, dart_dividend", "정리": "외부 MCP 서버 2개 종료" } },
+    ],
+  },
+  basic: {
+    question: "삼성전자 2025년 주당 배당금은 얼마야?",
+    answer: "2025년 보통주 주당 현금배당금은 1,668원입니다.\n(근거: 2025 사업보고서 「6. 배당에 관한 사항」)",
+    sources: ["사업보고서 · 6. 배당에 관한 사항", "사업보고서 · 22. 이익잉여금 및 배당금", "+2"],
+    steps: [
+      { t: 0, d: 40, node: "router", edges: [["browser", "router"]], title: "요청 도착",
+        detail: { "HTTP": "POST /api/company-report/chat", "본문": '{"question": "…", "corpCode": "00126380", "provider": "deepseek", "topK": 4}' } },
+      { t: 40, d: 20, node: "chatsvc", edges: [["router", "chatsvc"]], title: "기본 경로 선택",
+        detail: { "이유": "agent 없음", "순서": "임베딩 → 벡터 검색 → 그래프 → 답변 (코드가 정한 순서)" } },
+      { t: 60, d: 180, node: "ollama", edges: [["chatsvc", "ollama"]], title: "질문 임베딩",
+        detail: { "모델": "bge-m3 (1024차원)", "입력": "질문 원문 (대화 기록이 있으면 다시 쓴 질문)" } },
+      { t: 240, d: 90, node: "neo4j", edges: [["chatsvc", "neo4j"]], title: "벡터 검색",
+        detail: { "인덱스": "company-report-index-00126380", "top-k": "4", "찾은 섹션": "6. 배당에 관한 사항 · 22. 이익잉여금 및 배당금 · …" } },
+      { t: 330, d: 900, node: "deepseek", edges: [["chatsvc", "deepseek"]], title: "Text2Cypher 판단",
+        detail: { "보낸 것": "그래프 스키마 + 질문", "받은 것": "NONE (그래프 조회가 필요 없는 질문)" } },
+      { t: 1230, d: 60, node: "neo4j", edges: [["chatsvc", "neo4j"]], title: "그래프 확장 (VectorCypher)",
+        detail: { "이유": "Text2Cypher가 NONE이라 대체 경로", "가져온 것": "검색된 공시의 제출인과 관련 공시 목록" } },
+      { t: 1290, d: 1500, node: "deepseek", edges: [["chatsvc", "deepseek"]], title: "DeepSeek 답변 생성",
+        detail: { "보낸 것": "시스템 프롬프트(청크 4개 + 그래프) + 질문 (입력 4,500토큰)", "받은 것": "답변 텍스트" } },
+      { t: 2790, d: 40, node: "browser", edges: [["chatsvc", "router"], ["router", "browser"]], title: "응답 반환",
+        detail: { "answer": "1,668원", "sources": "공시 청크 4개" } },
+    ],
+  },
+};
+const ALL_EDGES = {
+  agent: [["browser","router"],["router","agentsvc"],["agentsvc","deepseek"],["agentsvc","executor"],["executor","t_search"],["executor","t_graph"],["executor","t_fin"],["executor","t_dart"],["executor","t_krx"],["executor","t_web"],["t_search","neo4j"],["t_graph","neo4j"],["t_fin","dartapi"],["t_dart","mcp_dart"],["t_krx","mcp_krx"],["mcp_dart","dartapi"],["mcp_krx","krx"],["t_web","tavily"],["router","browser"],["agentsvc","router"],["executor","agentsvc"]],
+  basic: [["browser","router"],["router","chatsvc"],["chatsvc","ollama"],["chatsvc","neo4j"],["chatsvc","deepseek"],["chatsvc","router"],["router","browser"]],
+};
+
+// ---------- 그림 ----------
+const key = (a, b) => [a, b].sort().join("|");
+function edgePath(a, b) {
+  const p = NODES[a], q = NODES[b];
+  const x1 = p.x + (q.x > p.x ? W / 2 : q.x < p.x ? -W / 2 : 0), y1 = p.y;
+  const x2 = q.x + (q.x > p.x ? -W / 2 : q.x < p.x ? W / 2 : 0), y2 = q.y;
+  const mx = (x1 + x2) / 2;
+  return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+}
+function graphSvg(scn) {
+  const used = new Set(ALL_EDGES[scn].flat());
+  const edges = [...new Map(ALL_EDGES[scn].map(e => [key(...e), e])).values()];
+  const PAD = 14, TOP = 20;
+  const regions = REGIONS.map(r => {
+    const xs = r.ids.map(id => NODES[id].x), ys = r.ids.map(id => NODES[id].y);
+    const x = Math.min(...xs) - W / 2 - PAD, y = Math.min(...ys) - H / 2 - PAD - TOP;
+    const w = Math.max(...xs) - Math.min(...xs) + W + PAD * 2, h = Math.max(...ys) - Math.min(...ys) + H + PAD * 2 + TOP;
+    const active = r.ids.some(id => used.has(id));
+    return `<g class="region ${active ? "" : "dim"}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="14" style="stroke:var(--${r.kind})"/>
+      <text x="${x + 12}" y="${y + 16}" style="fill:var(--${r.kind})">${r.label}</text></g>`;
+  }).join("");
+  return `<svg viewBox="-20 0 1320 650" width="100%" role="img" aria-label="요청 흐름">
+    ${regions}
+    ${edges.map(([a, b]) => `<path class="edge" data-k="${key(a, b)}" d="${edgePath(a, b)}"/>`).join("")}
+    ${Object.entries(NODES).map(([id, n]) => `
+      <g class="node ${used.has(id) ? "" : "dim"}" data-id="${id}" transform="translate(${n.x - W / 2},${n.y - H / 2})">
+        <rect width="${W}" height="${H}" rx="9" style="stroke:var(--${n.kind})"/>
+        <text x="${W / 2}" y="15" text-anchor="middle" class="ntype" style="fill:var(--${n.kind})">${n.type}</text>
+        <text x="${W / 2}" y="32" text-anchor="middle" class="nko">${n.ko}</text>
+        <text x="${W / 2}" y="47" text-anchor="middle" class="nen">(${n.en})</text>
+      </g>`).join("")}
+  </svg>`;
+}
+function paint(svg, steps, upto, activeIdx) {
+  // upto까지 지나간 노드·선은 진하게, activeIdx 단계는 주황으로
+  svg.querySelectorAll(".node, .edge").forEach(el => el.classList.remove("done", "active"));
+  const mark = (s, cls) => {
+    s.edges.forEach(([a, b]) => {
+      svg.querySelector(`.edge[data-k="${key(a, b)}"]`)?.classList.add(cls);
+      [a, b].forEach(id => svg.querySelector(`.node[data-id="${id}"]`)?.classList.add("done"));
+    });
+    if (cls === "active") svg.querySelector(`.node[data-id="${s.node}"]`)?.classList.add("active");
+  };
+  steps.slice(0, upto).forEach(s => mark(s, "done"));
+  if (activeIdx != null && steps[activeIdx]) mark(steps[activeIdx], "active");
+}
+const sec = ms => (ms / 1000).toFixed(2) + "초";
+const esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function answerCard(s) {
+  return `<div class="panel answer"><b>답변</b>\n${esc(s.answer)}<div class="src">${s.sources.map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div></div>`;
+}
+function detailHtml(step, i, total) {
+  return `<h3>${i + 1}. ${esc(step.title)}</h3><div class="muted">+${sec(step.t)} · ${sec(step.d)} 걸림 · ${i + 1}/${total}단계</div>
+    <dl>${Object.entries(step.detail).map(([k, v]) => `<dt>${esc(k)}</dt><dd><pre>${esc(v)}</pre></dd>`).join("")}</dl>`;
+}
+
+// ---------- 시안 A: 실시간 ----------
+let timers = [];
+function stopTimers() { timers.forEach(clearTimeout); timers = []; }
+function renderLive(scn) {
+  const s = SCENARIOS[scn];
+  root.innerHTML = `<div class="live">
+    <div>
+      <div class="panel status"><span id="st" class="muted">보내기를 누르면 요청이 지나가는 곳에 불이 켜집니다.</span><span><button class="primary" id="send">보내기</button></span></div>
+      <div class="panel" style="margin-top:10px;padding:6px">${graphSvg(scn)}</div>
+      <div id="ans" style="margin-top:10px"></div>
+    </div>
+    <div class="panel log" id="log"><div class="muted">이벤트 기록</div></div>
+  </div>`;
+  const svg = root.querySelector("svg"), log = root.querySelector("#log"), st = root.querySelector("#st"), send = root.querySelector("#send");
+  send.onclick = () => {
+    stopTimers(); send.disabled = true; root.querySelector("#ans").innerHTML = "";
+    log.innerHTML = '<div class="muted">이벤트 기록</div>'; paint(svg, s.steps, 0, null);
+    const started = performance.now();
+    const tick = () => { if (send.disabled) { st.innerHTML = st.innerHTML.replace(/\(\d+\.\d+초\)/, `(${sec(performance.now() - started)})`); timers.push(setTimeout(tick, 100)); } };
+    s.steps.forEach((step, i) => timers.push(setTimeout(() => {
+      paint(svg, s.steps, i, i);
+      st.innerHTML = `진행 중: <b>${esc(step.title)}</b> <span class="muted">(${sec(step.t)})</span>`;
+      const first = Object.entries(step.detail)[0];
+      log.insertAdjacentHTML("beforeend", `<div class="row"><span class="t">+${sec(step.t)}</span><b>${esc(step.title)}</b><div class="muted"><code>${esc(first[0])}</code> ${esc(first[1]).slice(0, 140)}</div></div>`);
+      log.scrollTop = log.scrollHeight;
+    }, step.t)));
+    const end = s.steps.at(-1).t + s.steps.at(-1).d;
+    timers.push(setTimeout(() => {
+      paint(svg, s.steps, s.steps.length, null); send.disabled = false; send.textContent = "다시 보내기";
+      st.innerHTML = `완료 · 총 ${sec(end)} · ${s.steps.length}단계`; root.querySelector("#ans").innerHTML = answerCard(s);
+    }, end));
+    tick();
+  };
+}
+
+// ---------- 시안 B: 다시 재생 ----------
+function renderReplay(scn) {
+  const s = SCENARIOS[scn], steps = s.steps, total = steps.at(-1).t + steps.at(-1).d;
+  let cur = 0, playing = null;
+  root.innerHTML = `<div class="replay">
+    <div class="top">${answerCard(s)}<div class="muted" style="margin:6px 2px">답변이 끝난 뒤 기록된 ${steps.length}단계를 처음부터 다시 볼 수 있습니다 · 총 ${sec(total)}</div></div>
+    <div class="panel steps" id="steps">${steps.map((st, i) => `
+      <div class="step" data-i="${i}"><span class="n">${i + 1}</span><div><div>${esc(st.title)}</div>
+        <div class="bar"><span style="left:${st.t / total * 100}%;width:${Math.max(st.d / total * 100, 1.5)}%"></span></div></div></div>`).join("")}
+    </div>
+    <div>
+      <div class="panel" style="padding:6px">${graphSvg(scn)}</div>
+      <div class="panel transport">
+        <button id="first" title="처음">⏮</button><button id="back" title="이전 단계 (J)">◀</button>
+        <button id="play" class="primary" title="재생/멈춤 (Space)">▶ 재생</button>
+        <button id="fwd" title="다음 단계 (K)">▶</button><button id="last" title="끝">⏭</button>
+        <input type="range" id="scrub" min="0" max="${steps.length - 1}" value="0">
+        <select id="speed"><option value="1">1×</option><option value="0.5">0.5×</option><option value="2">2×</option></select>
+      </div>
+    </div>
+    <div class="panel detail" id="detail"></div>
+  </div>`;
+  const svg = root.querySelector("svg");
+  const show = i => {
+    cur = Math.max(0, Math.min(steps.length - 1, i));
+    paint(svg, steps, cur, cur);
+    root.querySelectorAll(".step").forEach((el, j) => { el.classList.toggle("cur", j === cur); el.classList.toggle("future", j > cur); });
+    root.querySelector("#detail").innerHTML = detailHtml(steps[cur], cur, steps.length);
+    root.querySelector("#scrub").value = cur;
+    root.querySelector(`.step[data-i="${cur}"]`).scrollIntoView({ block: "nearest" });
+  };
+  const stop = () => { clearTimeout(playing); playing = null; root.querySelector("#play").textContent = "▶ 재생"; };
+  const play = () => {
+    if (playing) return stop();
+    if (cur === steps.length - 1) show(0);
+    root.querySelector("#play").textContent = "⏸ 멈춤";
+    const next = () => {
+      const speed = +root.querySelector("#speed").value;
+      const wait = Math.max(700, steps[cur].d) / speed; // 짧은 단계도 읽을 시간은 준다
+      playing = setTimeout(() => { if (cur < steps.length - 1) { show(cur + 1); next(); } else stop(); }, wait);
+    };
+    next();
+  };
+  root.querySelector("#steps").onclick = e => { const el = e.target.closest(".step"); if (el) { stop(); show(+el.dataset.i); } };
+  root.querySelector("#first").onclick = () => { stop(); show(0); };
+  root.querySelector("#last").onclick = () => { stop(); show(steps.length - 1); };
+  root.querySelector("#back").onclick = () => { stop(); show(cur - 1); };
+  root.querySelector("#fwd").onclick = () => { stop(); show(cur + 1); };
+  root.querySelector("#play").onclick = play;
+  root.querySelector("#scrub").oninput = e => { stop(); show(+e.target.value); };
+  document.onkeydown = e => {
+    if (variant() !== "B" || e.target.matches("input, select, textarea")) return;
+    if (e.key === " ") { e.preventDefault(); play(); }
+    if (e.key === "j") { stop(); show(cur - 1); }
+    if (e.key === "k") { stop(); show(cur + 1); }
+  };
+  show(0);
+}
+
+// ---------- 시안 전환 ----------
+const VARIANTS = [["A", "실시간"], ["B", "다시 재생"]];
+const root = document.getElementById("root");
+const variant = () => new URLSearchParams(location.search).get("variant") || "A";
+const scenarioEl = document.getElementById("scenario");
+function render() {
+  stopTimers(); document.onkeydown = null;
+  const v = variant(), scn = scenarioEl.value, name = VARIANTS.find(x => x[0] === v)[1];
+  document.getElementById("title").textContent = `요청 흐름 · ${name}`;
+  document.getElementById("vlabel").textContent = `${v} (${name})`;
+  document.getElementById("question").value = SCENARIOS[scn].question;
+  (v === "A" ? renderLive : renderReplay)(scn);
+}
+function go(step) {
+  const i = VARIANTS.findIndex(x => x[0] === variant());
+  const next = VARIANTS[(i + step + VARIANTS.length) % VARIANTS.length][0];
+  const u = new URL(location); u.searchParams.set("variant", next); history.replaceState(null, "", u); render();
+}
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+addEventListener("keydown", e => {
+  if (e.target.matches("input, select, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") go(-1);
+  if (e.key === "ArrowRight") go(1);
+});
+scenarioEl.onchange = render;
+render();
+</script>
+</body>
+</html>

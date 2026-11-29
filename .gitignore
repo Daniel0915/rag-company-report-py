@@ -8,3 +8,9 @@ data/admin-uploads/
 logs/
 data/ingest.lock
 eval/runs/
+
+# 화면 원본(frontend) 빌드 부산물
+frontend/node_modules/
+frontend/*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
