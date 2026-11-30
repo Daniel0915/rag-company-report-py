@@ -26,6 +26,7 @@ from app.guardrails.guard import (
     BLOCK_MESSAGE,
     UNTRUSTED_RULE,
     check_input,
+    drop_blocked_turns,
     guarded_input,
     guarded_output,
     sanitize_for_model,
@@ -147,6 +148,7 @@ class CompanyChatService:
         if not corp_code or not corp_code.strip():
             raise ValueError("corpCode는 필수입니다")
         llm = _normalize_provider(provider)
+        history = drop_blocked_turns(history)
         with flow.step("service", "chatsvc", "기본 경로", frm="router", detail={"provider": llm}):
             verdict = guarded_input(question, self._guardrails, history)
             if verdict.kind == "blocked":

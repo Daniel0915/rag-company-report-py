@@ -7,7 +7,7 @@ from datetime import date
 
 from app import flow
 from app.agent.claude_agent import run_claude_agent
-from app.guardrails.guard import BLOCK_MESSAGE, check_input, guarded_input, guarded_output
+from app.guardrails.guard import BLOCK_MESSAGE, check_input, drop_blocked_turns, guarded_input, guarded_output
 from app.agent.context import open_tool_context
 from app.agent.executor import ToolExecutor
 from app.agent.external_mcp import build_external_tools, external_scope
@@ -83,6 +83,7 @@ class AgentService:
             raise ValueError("corpCode는 필수입니다")
         llm = _normalize_provider(provider)
         enabled = getattr(self._settings, "guardrails_enabled", True)
+        history = drop_blocked_turns(history)
         with flow.step("service", "agentsvc", "에이전트 경로", frm="router", detail={"provider": llm}) as s:
             verdict = guarded_input(question, enabled, history)
             if verdict.kind == "blocked":

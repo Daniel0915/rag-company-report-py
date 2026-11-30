@@ -97,6 +97,27 @@ def guarded_input(
     return verdict
 
 
+def drop_blocked_turns(history: Sequence[object]) -> list:
+    """이미 막힌 대화(사용자 발화 + 막음 안내)를 뺀다. 그대로 두면 한 번 막힌 질문 때문에 이어지는 질문까지
+    계속 막히고, 질문 다시 쓰기에도 그 지시문이 들어간다."""
+    turns = list(history)
+    out = []
+    i = 0
+    while i < len(turns):
+        nxt = turns[i + 1] if i + 1 < len(turns) else None
+        if (
+            getattr(turns[i], "role", None) == "user"
+            and nxt is not None
+            and getattr(nxt, "role", None) == "assistant"
+            and getattr(nxt, "content", "").strip() == BLOCK_MESSAGE
+        ):
+            i += 2
+            continue
+        out.append(turns[i])
+        i += 1
+    return out
+
+
 _NOTE_LINE = re.compile(r"^\s*>\s*확인 필요:.*$", re.MULTILINE)
 
 

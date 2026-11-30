@@ -3,56 +3,8 @@
     <div class="card-kicker">Step 02 · 질의응답</div>
     <div class="card-title">기업 정보 채팅</div>
 
-    <div class="provider-control">
-      <label>답변 모델</label>
-      <div class="provider-toggle">
-        <button
-          type="button"
-          :class="['provider-btn', { active: provider === 'local' }]"
-          @click="provider = 'local'"
-        >
-          로컬 (qwen2.5:3b)
-        </button>
-        <button
-          type="button"
-          :class="['provider-btn', { active: provider === 'claude' }]"
-          @click="provider = 'claude'"
-        >
-          Claude
-        </button>
-        <button
-          type="button"
-          :class="['provider-btn', { active: provider === 'deepseek' }]"
-          @click="provider = 'deepseek'"
-        >
-          DeepSeek
-        </button>
-      </div>
-    </div>
-
-    <div class="provider-control">
-      <label>답변 방식</label>
-      <div class="provider-toggle">
-        <button type="button" :class="['provider-btn', { active: !agent }]" @click="agent = false">
-          기본
-        </button>
-        <button type="button" :class="['provider-btn', { active: agent }]" @click="agent = true">
-          에이전트 (도구 사용)
-        </button>
-      </div>
-    </div>
-
-    <div class="topk-control">
-      <label for="topk-slider">
-        검색 범위(topK)
-        <span class="topk-value">{{ topK }}</span>
-      </label>
-      <input id="topk-slider" type="range" min="1" max="20" v-model.number="topK" />
-      <p class="topk-hint">
-        질문마다 근거로 가져올 공시 조각 수예요. 낮으면 빠르지만 원하는 내용이 빠질 수 있고,
-        높으면 더 폭넓게 찾지만 답변이 느려져요.
-      </p>
-    </div>
+    <!-- 화면에서는 DeepSeek 에이전트(도구 사용)만 쓴다. 서버는 로컬·Claude·기본 방식도 그대로 지원한다. -->
+    <p class="answer-mode text-muted">답변: DeepSeek · 에이전트 (도구 사용)</p>
 
     <div class="chat-log" ref="chatLogEl">
       <div
@@ -135,8 +87,8 @@ interface ChatMessage {
 const HISTORY_LIMIT = 6;
 
 const topK = ref(6);
-const provider = ref<ChatProvider>("claude");
-const agent = ref(false);
+const provider = ref<ChatProvider>("deepseek");
+const agent = ref(true);
 const question = ref("");
 const sending = ref(false);
 const messages = ref<ChatMessage[]>([]);
