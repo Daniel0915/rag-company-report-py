@@ -82,7 +82,7 @@ flowchart LR
 
 ![지시를 바꾸려는 질문은 막고, 투자 권유 질문에는 사실만 답한 뒤 안내를 붙이는 화면](docs/media/demo-guardrails.gif)
 
-Stanford CS329Z 17강("Safety and Risks")의 순서를 따랐습니다. 먼저 위협 모델을 세웠고, 규칙 필터는 싼 첫 단계로만 썼습니다. 그 위에 프롬프트 설계와 답변 검사를 겹치고, 측정으로 확인했습니다.
+[Stanford CS329Z 17강 "Safety and Risks"](https://web.stanford.edu/class/cs329z/slides/lecture17.pdf)의 순서를 따랐습니다. 먼저 위협 모델을 세웠고, 규칙 필터는 싼 첫 단계로만 썼습니다. 그 위에 프롬프트 설계와 답변 검사를 겹치고, 측정으로 확인했습니다.
 
 | 단계 | 하는 일 |
 | --- | --- |
@@ -195,3 +195,16 @@ docs/           가이드, 구조, 개선 이력, 설계 문서
 | [RAG 품질 개선 이력](docs/rag-quality-history.md) | 변경 시각과 평가 결과 |
 | [도구 호출과 평가 개선 이력](docs/2026-11-26-기업-공시-챗봇-도구-호출과-평가-개선-이력.md) · [Guardrails 도입 이력](docs/2026-11-30-가드레일-도입-이력.md) | 작업별 이력과 검사 결과 |
 | [설계 문서](docs/superpowers/specs/) | 기능별 설계와 결정 |
+
+## 참고 자료
+
+- [Stanford CS329Z 17강 "Safety and Risks"](https://web.stanford.edu/class/cs329z/slides/lecture17.pdf) · Diyi Yang, [CS329Z: Engineering AI Agents](https://web.stanford.edu/class/cs329z/). 위협 모델, STRIDE 점검, "필터만 믿지 않는다"는 방향을 가져왔습니다
+- [The Attacker Moves Second](https://arxiv.org/abs/2510.09023) · Nasr 외, 2025. 강의에서 인용한 논문입니다. 방어 12개가 적응형 공격에 모두 뚫린 결과를 근거로 규칙 필터를 첫 단계로만 썼습니다
+- [Design Patterns for Securing LLM Agents against Prompt Injections](https://arxiv.org/abs/2506.08837) · Beurer-Kellner 외, 2025. 강의의 "설계로 막기" 부분에서 인용한 논문입니다. 읽기 전용 도구, Plan-Then-Execute, Dual LLM 검토에 참고했습니다
+- [graphrag-tools-retriever](https://github.com/gongwon-nayeon/graphrag-tools-retriever) · 뉴스 그래프 스키마와 검색 도구를 묶는 구조를 참고했습니다
+- [Model Context Protocol 명세](https://modelcontextprotocol.io/specification/latest) · MCP 클라이언트와 서버 구현의 기준입니다
+- [opendart-mcp](https://pypi.org/project/opendart-mcp/) · [pykrx-mcp](https://pypi.org/project/pykrx-mcp/) · 붙여 쓴 외부 MCP 서버입니다
+- [DeepSeek API 문서: Tool Calls](https://api-docs.deepseek.com/guides/tool_calls) · 도구 정의와 호출 형식의 기준입니다
+- [Neo4j 벡터 인덱스](https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/vector-indexes/) · 기업별 벡터 인덱스와 필터 검색의 기준입니다
+- [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) · 임베딩 모델(1024차원)입니다
+- [Open DART API 가이드](https://opendart.fss.or.kr/guide/main.do) · 공시 검색, 원문 파일, 재무 조회 API입니다

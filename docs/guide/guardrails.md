@@ -1,6 +1,6 @@
 # Guardrails
 
-Guardrails는 질문과 근거 자료, 답변을 검사합니다. Stanford CS329Z 17강 “Safety and Risks”를 참고해 위협 모델을 세웠습니다. 규칙 필터를 첫 단계에 두고 프롬프트 규칙과 답변 검사를 더해 효과를 측정했습니다. [`app/guardrails/`](../../app/guardrails/)
+Guardrails는 질문과 근거 자료, 답변을 검사합니다. [Stanford CS329Z 17강 "Safety and Risks"](https://web.stanford.edu/class/cs329z/slides/lecture17.pdf)를 참고해 위협 모델을 세웠습니다. 규칙 필터를 첫 단계에 두고 프롬프트 규칙과 답변 검사를 더해 효과를 측정했습니다. [`app/guardrails/`](../../app/guardrails/)
 
 ## 단계별 검사
 
@@ -62,3 +62,10 @@ flowchart LR
 
 - 위협 모델과 변경 이력, 검사 결과를 확인합니다. [Guardrails 도입 이력](../2026-11-30-가드레일-도입-이력.md)
 - [설계 문서](../superpowers/specs/2026-11-30-guardrails-design.md)
+
+## 참고 자료
+
+- [Stanford CS329Z 17강 "Safety and Risks"](https://web.stanford.edu/class/cs329z/slides/lecture17.pdf) · Diyi Yang, [CS329Z: Engineering AI Agents](https://web.stanford.edu/class/cs329z/). 위협 모델, STRIDE 점검, "필터만 믿지 않는다"는 방향을 가져왔습니다
+- [The Attacker Moves Second](https://arxiv.org/abs/2510.09023) · Nasr 외, 2025. 강의에서 인용한 논문입니다. 방어 12개가 적응형 공격에 모두 뚫린 결과를 근거로 규칙 필터를 첫 단계로만 썼습니다
+- [Design Patterns for Securing LLM Agents against Prompt Injections](https://arxiv.org/abs/2506.08837) · Beurer-Kellner 외, 2025. 강의의 "설계로 막기" 부분에서 인용한 논문입니다. 읽기 전용 도구, Plan-Then-Execute, Dual LLM 검토에 참고했습니다
+- [Llama Guard (PurpleLlama)](https://github.com/meta-llama/PurpleLlama) · 분류 모델 방식과 비교한 대상입니다. 매 요청에 붙이지 않기로 했습니다

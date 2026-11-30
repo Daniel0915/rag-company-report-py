@@ -118,4 +118,7 @@ data/                             # 수집 상태, 색인 장부, 업로드 파�
 | 벡터 인덱스 | `bge-m3` 기준 1024차원입니다. 설정 이름은 `EMBEDDING_DIMENSION`입니다 |
 | PDF 업로드 | 기본 최대 30MB입니다. 설정 이름은 `MAX_UPLOAD_BYTES`입니다 |
 
-뉴스 수집과 그래프 스키마는 다음 프로젝트의 설계를 참고했습니다. [graphrag-tools-retriever](https://github.com/gongwon-nayeon/graphrag-tools-retriever)
+## 참고 자료
+
+- [graphrag-tools-retriever](https://github.com/gongwon-nayeon/graphrag-tools-retriever) · 뉴스 그래프 스키마와 검색 도구를 묶는 구조를 참고했습니다
+- [Open DART API 가이드](https://opendart.fss.or.kr/guide/main.do) · 공시 검색, 원문 파일, 재무 조회 API입니다

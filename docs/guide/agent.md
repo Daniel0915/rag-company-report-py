@@ -150,3 +150,13 @@ DeepSeek 공식 API는 응답에 비용을 포함하지 않습니다. 실제 사
 - 검색 지표(`hit_*`)는 `search_disclosures`가 반환한 청크로 계산합니다.
 - 답변을 채점할 때는 모든 도구 결과를 근거로 씁니다.
 - 지표 전체는 [답변 평가](evaluation.md)에 있습니다.
+
+## 참고 자료
+
+- [Model Context Protocol 명세](https://modelcontextprotocol.io/specification/latest) · MCP 클라이언트와 서버 구현의 기준입니다
+- [opendart-mcp](https://pypi.org/project/opendart-mcp/) · [pykrx-mcp](https://pypi.org/project/pykrx-mcp/) · 붙여 쓴 외부 MCP 서버입니다
+- [DeepSeek API 문서: Tool Calls](https://api-docs.deepseek.com/guides/tool_calls) · 도구 정의와 호출 형식의 기준입니다
+- [uv: 도구 실행(uvx)](https://docs.astral.sh/uv/concepts/tools/) · 외부 MCP 서버를 이 저장소와 분리해 띄우는 방식입니다
+- [Open DART API 가이드](https://opendart.fss.or.kr/guide/main.do) · 공시 검색, 원문 파일, 재무 조회 API입니다
+- [pykrx](https://github.com/sharebook-kr/pykrx) · pykrx-mcp가 감싸는 KRX 시세 라이브러리입니다
+- [Tavily 문서](https://docs.tavily.com/) · `web_search` 도구가 쓰는 검색 API입니다

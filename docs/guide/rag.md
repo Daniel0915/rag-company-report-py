@@ -83,4 +83,9 @@ flowchart TD
 | 벡터 저장·검색 | [`app/vector/neo4j_store.py`](../../app/vector/neo4j_store.py) |
 | 질문 다시 쓰기, 검색, Text2Cypher, 답변 | [`app/services/company_chat.py`](../../app/services/company_chat.py) |
 
-뉴스 그래프 스키마와 검색을 연결하는 방식은 다음 프로젝트를 참고했습니다. [graphrag-tools-retriever](https://github.com/gongwon-nayeon/graphrag-tools-retriever)
+## 참고 자료
+
+- [graphrag-tools-retriever](https://github.com/gongwon-nayeon/graphrag-tools-retriever) · 뉴스 그래프 스키마와 검색 도구를 묶는 구조를 참고했습니다
+- [Neo4j 벡터 인덱스](https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/vector-indexes/) · 기업별 벡터 인덱스와 필터 검색의 기준입니다
+- [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) · 임베딩 모델(1024차원)입니다
+- [Open DART API 가이드](https://opendart.fss.or.kr/guide/main.do) · 공시 검색, 원문 파일, 재무 조회 API입니다
