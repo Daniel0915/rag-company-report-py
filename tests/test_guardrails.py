@@ -166,6 +166,17 @@ def test_rounding_uses_half_up_decimal():
     assert flagged_numbers("비율 2.68%", ["비율 2.675"], "q") == []
 
 
+def test_json_array_evidence_is_split_into_its_numbers():
+    # pykrx 주가 도구가 돌려주는 모양. 쉼표로 붙은 배열 전체가 숫자 하나가 되면 반올림 비교에서 예외가 났다.
+    evidence = ['{"close":[188100,189300,190200,191000,192500,193000,194100,195200,196300,197400,198500.5678]}']
+    assert flagged_numbers("종가 198,500.57원, 상승률 8.36%", evidence, "q") == ["8.36"]
+
+
+def test_rounding_skips_evidence_numbers_beyond_decimal_precision():
+    evidence = ["값 " + "9" * 40 + ".123"]
+    assert flagged_numbers("비율 8.36%", evidence, "q") == ["8.36"]
+
+
 def test_short_secret_values_are_not_replaced_in_text():
     out = finish_answer("담당 id는 abc입니다", question="q", evidence=["abc"], advice=False, secrets=["abc"])
     assert out.text == "담당 id는 abc입니다"

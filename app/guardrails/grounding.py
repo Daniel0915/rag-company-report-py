@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _YEAR = re.compile(r"(19|20)\d\d")
@@ -19,11 +19,11 @@ def extract_numbers(text: str) -> set[str]:
 def supported_numbers(texts: list[str]) -> set[str]:
     supported: set[str] = set()
     for text in texts:
-        # 2024.12.31 같은 날짜 안의 연도도 근거로 인정하려고 숫자 덩어리도 함께 담는다.
-        supported |= extract_numbers(text) | set(re.findall(r"\d+", text.replace(",", "")))
-        # JSON 배열(188100,189300)은 쉼표 뒤에 공백이 없어 위 규칙으로는 한 덩어리가 된다. 천 단위 쉼표(1,234,567)는
-        # 묶어 두고, 그 밖의 쉼표에서만 나눠 담는다. 그래야 1,234,567이 234나 567의 근거가 되지 않는다.
-        supported |= {t.replace(",", "") for t in _GROUPED_OR_PLAIN.findall(text)}
+        # 천 단위 쉼표(1,234,567)는 묶고 그 밖의 쉼표에서는 나눈다. 그래야 1,234,567이 234나 567의 근거가 되지 않고,
+        # JSON 배열(188100,189300)이 수십 자리 숫자 하나로 붙지도 않는다.
+        tokens = {t.replace(",", "") for t in _GROUPED_OR_PLAIN.findall(text)}
+        # 2024.12.31 같은 날짜 안의 연도도 근거로 인정하려고 점으로 나눈 조각도 담는다.
+        supported |= tokens | {part for t in tokens for part in t.split(".")}
     return supported
 
 
@@ -32,11 +32,14 @@ def _rounds_to(n: str, supported: set[str]) -> bool:
     places = len(n.split(".")[1])
     target = Decimal(n)
     step = Decimal(1).scaleb(-places)
-    return any(
-        "." in s and len(s.split(".")[1]) > places
-        and Decimal(s).quantize(step, rounding=ROUND_HALF_UP) == target
-        for s in supported
-    )
+    with localcontext() as ctx:
+        # 정밀도(28자리)를 넘는 근거 숫자는 반올림 결과가 NaN이 되어 일치하지 않는 것으로 본다.
+        ctx.traps[InvalidOperation] = False
+        return any(
+            "." in s and len(s.split(".")[1]) > places
+            and Decimal(s).quantize(step, rounding=ROUND_HALF_UP) == target
+            for s in supported
+        )
 
 
 def _financial(n: str) -> bool:
