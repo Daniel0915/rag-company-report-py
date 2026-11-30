@@ -49,3 +49,9 @@ def test_affiliate_name_must_be_a_cell():
     kept, dropped = validate_affiliates([AffiliateRow(name="(주)에프앤에프홀딩스"), AffiliateRow(name="에프앤에프")], src)
     assert [r.name for r in kept] == ["(주)에프앤에프홀딩스"]
     assert dropped == [Dropped("affiliate", "에프앤에프", "원문에 없는 이름")]
+
+
+def test_cell_notes_like_stock_code_and_footnote_are_ignored():
+    src = "상장 | 2 | ㈜신한금융지주회사(종목코드: 055550) 주2) | 104-81-64625\n하나금융지주(종목코드 : 086790) | 110111\n"
+    kept, dropped = validate_affiliates([AffiliateRow(name="㈜신한금융지주회사"), AffiliateRow(name="하나금융지주")], src)
+    assert len(kept) == 2 and dropped == []

@@ -11,7 +11,8 @@ from app.kg.extract import JsonLlm, extract_group, extract_investments
 from app.kg.sections import find_relation_sections
 from app.kg.store import CompanyKgStore, WriteStats
 from app.kg.validate import Dropped, validate_affiliates, validate_investments
-from app.services.company_report_index import REQUEST_INTERVAL_SECONDS
+from app.dart.errors import DartApiError
+from app.services.company_report_index import DOCUMENT_NOT_FOUND, REQUEST_INTERVAL_SECONDS
 from app.watchlist import WatchedCompany
 
 logger = logging.getLogger("app.kg")
@@ -33,6 +34,20 @@ class CompanyRun:
     rows: dict = field(default_factory=dict)
 
 
+def _fetch_first_with_files(dart, reports: list[str], pause: float) -> tuple[str, dict[str, bytes]]:
+    """[첨부정정]처럼 원문 파일이 없는 공시(014)는 건너뛰고 다음 사업보고서를 받는다."""
+    for i, rcept_no in enumerate(reports):
+        try:
+            return rcept_no, dart.fetch_document(rcept_no)
+        except DartApiError as e:
+            if e.status != DOCUMENT_NOT_FOUND or i == len(reports) - 1:
+                raise
+            logger.warning("원문 없음 %s, 이전 사업보고서로 넘어갑니다", rcept_no)
+        finally:
+            time.sleep(pause)
+    raise AssertionError("unreachable")
+
+
 def run_company(
     company: WatchedCompany,
     *,
@@ -43,13 +58,12 @@ def run_company(
     pause: float = REQUEST_INTERVAL_SECONDS,
 ) -> CompanyRun:
     run = CompanyRun(company.corp_code, company.name, "ok")
-    run.rcept_no = store.latest_business_report(company.corp_code)
-    if run.rcept_no is None:
+    reports = store.business_reports(company.corp_code)
+    if not reports:
         run.status = "no_report"
         return run
     try:
-        files = dart.fetch_document(run.rcept_no)
-        time.sleep(pause)
+        run.rcept_no, files = _fetch_first_with_files(dart, reports, pause)
         documents = [
             doc
             for name, data in files.items()

@@ -27,3 +27,7 @@ def test_group_key_ignores_group_suffix():
     # LG전자 보고서는 "LG", LG에너지솔루션 보고서는 "LG계열"로 같은 기업집단을 적는다
     assert group_key("LG") == group_key("LG계열") == group_key("LG 그룹")
     assert group_key("삼성") != group_key("삼성물산")
+
+
+def test_financial_holding_full_names_resolve():
+    assert watchlist_corp_code("㈜신한금융지주회사") == "00382199"

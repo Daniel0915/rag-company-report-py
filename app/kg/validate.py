@@ -15,6 +15,8 @@ DUPLICATE_ROW = "중복 행"
 
 _NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 _LETTER = re.compile(r"[가-힣A-Za-z]")
+# 셀 안의 주석: "(종목코드: 055550)", "주2)", "*1"
+_CELL_NOTE = re.compile(r"\(종목코드[^)]*\)|주\d+\)|\*\d*")
 
 Kind = Literal["affiliate", "investment"]
 Row = TypeVar("Row", AffiliateRow, InvestmentRow)
@@ -32,7 +34,7 @@ def _row_ranges(name: str, lines: list[str]) -> list[list[str]]:
     key = name_key(name)
     ranges = []
     for i, line in enumerate(lines):
-        if any(name_key(cell) == key for cell in line.split("|")):
+        if any(name_key(_CELL_NOTE.sub("", cell)) == key for cell in line.split("|")):
             j = i + 1
             while j < len(lines) and lines[j].strip() and not _LETTER.search(lines[j]):
                 j += 1

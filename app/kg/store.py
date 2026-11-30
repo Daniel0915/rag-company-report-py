@@ -11,10 +11,10 @@ from app.watchlist import BY_CORP_CODE, WATCHLIST, WatchedCompany
 
 _WATCHLIST_CODES = [c.corp_code for c in WATCHLIST]
 
-_LATEST_BUSINESS_REPORT = """
+_BUSINESS_REPORTS = """
 MATCH (r:Report)-[:FILED_BY]->(:Company {corp_code: $corp_code})
 WHERE r.report_nm STARTS WITH '사업보고서' OR r.report_nm CONTAINS ']사업보고서'
-RETURN r.rcept_no AS rcept_no ORDER BY r.rcept_dt DESC, r.rcept_no DESC LIMIT 1
+RETURN r.rcept_no AS rcept_no ORDER BY r.rcept_dt DESC, r.rcept_no DESC LIMIT 3
 """
 
 _OWNER = """
@@ -102,9 +102,10 @@ class CompanyKgStore:
         self._driver.execute_query("CREATE INDEX company_name_key IF NOT EXISTS FOR (c:Company) ON (c.name_key)")
         self._driver.execute_query("CREATE INDEX business_group_name_key IF NOT EXISTS FOR (g:BusinessGroup) ON (g.name_key)")
 
-    def latest_business_report(self, corp_code: str) -> str | None:
-        records = self._driver.execute_query(_LATEST_BUSINESS_REPORT, corp_code=corp_code).records
-        return records[0]["rcept_no"] if records else None
+    def business_reports(self, corp_code: str) -> list[str]:
+        """최신 사업보고서(정정 포함)부터 최대 3건. 최신 건에 원문 파일이 없을 때 다음 건을 쓰려는 것이다."""
+        records = self._driver.execute_query(_BUSINESS_REPORTS, corp_code=corp_code).records
+        return [r["rcept_no"] for r in records]
 
     def replace_company_relations(
         self, company: WatchedCompany, rcept_no: str, group: GroupExtraction, investments: InvestmentExtraction

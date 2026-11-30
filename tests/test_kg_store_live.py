@@ -97,12 +97,12 @@ def test_group_name_variants_share_one_group(store, driver):
     assert _count(driver, "MATCH (g:BusinessGroup {name_key:'테스트'})<-[:MEMBER_OF]-(c) RETURN count(c)") == 2
 
 
-def test_latest_business_report_prefers_newest_including_corrections(store, driver):
+def test_business_reports_newest_first_including_corrections(store, driver):
     driver.execute_query(
         """MERGE (c:Company {corp_code:'TEST0001'})
         CREATE (:Report {rcept_no:'TEST01', report_nm:'사업보고서 (2024.12)', rcept_dt:'20250310'})-[:FILED_BY]->(c)
         CREATE (:Report {rcept_no:'TEST02', report_nm:'[기재정정]사업보고서 (2024.12)', rcept_dt:'20250501'})-[:FILED_BY]->(c)
         CREATE (:Report {rcept_no:'TEST03', report_nm:'반기보고서 (2025.06)', rcept_dt:'20250814'})-[:FILED_BY]->(c)"""
     )
-    assert store.latest_business_report("TEST0001") == "TEST02"
-    assert store.latest_business_report("TEST9999") is None
+    assert store.business_reports("TEST0001") == ["TEST02", "TEST01"]
+    assert store.business_reports("TEST9999") == []

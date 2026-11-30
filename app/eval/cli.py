@@ -61,6 +61,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--external-mcp", action="store_true", help="에이전트에 외부 MCP 도구(dart_*, krx_*)를 붙인다"
     )
 
+    p_kg = sub.add_parser("kg-score", help="추출한 기업 관계 그래프를 정답 파일과 비교한다")
+    p_kg.add_argument("--gold", default="eval/kg_gold.yaml")
+
     p_cmp = sub.add_parser("compare", help="두 결과 파일의 지표와 문항별 변화를 비교한다")
     p_cmp.add_argument("run_a")
     p_cmp.add_argument("run_b")
@@ -250,7 +253,35 @@ def _cmd_guard(args: argparse.Namespace) -> int:
     return 1 if blocked or any(r["must"] and r["got"] != r["expect"] for r in rows) else 0
 
 
-_COMMANDS = {"accept": _cmd_accept, "generate": _cmd_generate, "run": _cmd_run, "compare": _cmd_compare, "guard": _cmd_guard}
+def _cmd_kg_score(args: argparse.Namespace) -> int:
+    from app.kg.score import passes, score
+    from app.kg.store import CompanyKgStore
+
+    settings = get_settings()
+    driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_username, settings.neo4j_password))
+    try:
+        store = CompanyKgStore(driver)
+        s = score(args.gold, store.watchlist_owns(), store.watchlist_groups())
+    finally:
+        driver.close()
+    print(f"출자 정밀도 {s.owns_precision:.3f}  재현율 {s.owns_recall:.3f}  지분율 일치 {s.ratio_match:.3f}")
+    print(f"계열 정밀도 {s.group_precision:.3f}  재현율 {s.group_recall:.3f}")
+    for label, items in (("빠짐", s.missing), ("추가", s.extra), ("지분율 틀림", s.wrong_ratio)):
+        for item in items:
+            print(f"  {label} {item}")
+    ok = passes(s)
+    print("합격" if ok else "불합격")
+    return 0 if ok else 1
+
+
+_COMMANDS = {
+    "accept": _cmd_accept,
+    "generate": _cmd_generate,
+    "run": _cmd_run,
+    "compare": _cmd_compare,
+    "guard": _cmd_guard,
+    "kg-score": _cmd_kg_score,
+}
 
 
 def main(argv: list[str] | None = None) -> int:

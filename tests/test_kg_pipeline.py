@@ -1,5 +1,7 @@
 import json
 
+from app.dart.errors import DartApiError
+
 from app.kg.pipeline import run_company
 from app.kg.validate import Dropped
 from app.watchlist import WatchedCompany
@@ -16,22 +18,25 @@ XML = """<DOCUMENT><BODY>
 
 
 class FakeDart:
-    def __init__(self, xml=XML):
+    def __init__(self, xml=XML, missing=()):
         self.xml = xml
+        self.missing = set(missing)
         self.fetched = []
 
     def fetch_document(self, rcept_no):
         self.fetched.append(rcept_no)
+        if rcept_no in self.missing:
+            raise DartApiError("014", "파일이 존재하지 않습니다.")
         return {f"{rcept_no}.xml": self.xml.encode()}
 
 
 class FakeStore:
-    def __init__(self, latest="R1"):
-        self.latest = latest
+    def __init__(self, reports=("R1",)):
+        self.reports = list(reports)
         self.writes = []
 
-    def latest_business_report(self, corp_code):
-        return self.latest
+    def business_reports(self, corp_code):
+        return self.reports
 
     def replace_company_relations(self, company, rcept_no, group, investments):
         self.writes.append((company, rcept_no, group, investments))
@@ -76,10 +81,27 @@ def test_missing_investment_section_still_writes_group():
 
 def test_no_report_skips_download():
     dart = FakeDart()
-    run, _ = _run(dart=dart, store=FakeStore(latest=None))
+    run, _ = _run(dart=dart, store=FakeStore(reports=()))
     assert run.status == "no_report" and dart.fetched == []
 
 
 def test_dry_run_does_not_write():
     run, store = _run(dry_run=True)
     assert store.writes == [] and run.status == "ok" and run.investments == 1
+
+
+def test_report_without_files_falls_back_to_previous():
+    # [첨부정정] 공시처럼 DART에 원문 파일이 없으면(014) 그다음 사업보고서를 쓴다
+    dart = FakeDart(missing={"R2"})
+    run, store = _run(dart=dart, store=FakeStore(reports=["R2", "R1"]))
+    assert run.status == "ok" and run.rcept_no == "R1" and dart.fetched == ["R2", "R1"]
+    assert store.writes[0][1] == "R1"
+
+
+def test_other_dart_errors_fail_without_fallback():
+    class Boom(FakeDart):
+        def fetch_document(self, rcept_no):
+            raise DartApiError("020", "요청 제한을 초과하였습니다.")
+
+    run, store = _run(dart=Boom(), store=FakeStore(reports=["R2", "R1"]))
+    assert run.status == "failed" and store.writes == []
