@@ -249,3 +249,21 @@ def test_get_financials_returns_failure_on_http_and_parse_errors():
 
         r = _tool(fake_ctx(dart=Boom()), "get_financials").run({"year": 2024, "report": "annual"})
         assert not r.ok and "secret" not in r.text
+
+
+def test_graph_schema_includes_owns_and_member_of():
+    from app.agent.tools import GRAPH_SCHEMA_TEXT
+
+    assert "[:OWNS" in GRAPH_SCHEMA_TEXT and "[:MEMBER_OF" in GRAPH_SCHEMA_TEXT and "BusinessGroup" in GRAPH_SCHEMA_TEXT
+    assert "현재 대상" not in GRAPH_SCHEMA_TEXT  # 템플릿에서 스키마 부분만 잘라 낸다
+
+
+def test_query_ownership_graph_description_has_path_examples():
+    d = _tool(fake_ctx(), "query_ownership_graph").description
+    assert "OWNS*1..3" in d and "출자" in d and "계열" in d
+
+
+def test_agent_prompt_routes_relation_questions_to_graph():
+    from app.agent.prompts import AGENT_SYSTEM_PROMPT
+
+    assert "지분·출자·계열" in AGENT_SYSTEM_PROMPT and "as_of" in AGENT_SYSTEM_PROMPT

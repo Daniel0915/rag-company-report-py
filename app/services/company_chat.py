@@ -55,23 +55,28 @@ REWRITE_PROMPT_TEMPLATE = """아래는 사용자와 어시스턴트의 이전 �
 """
 
 CYPHER_ROUTER_PROMPT_TEMPLATE = """당신은 Neo4j 읽기 전용 Cypher 쿼리를 작성하는 어시스턴트입니다. 아래 그래프
-스키마로 답할 수 있는, 지분공시 제출인 관계에 대한 집계·랭킹·비교·교집합·
-역방향 조회 같은 그래프 탐색이 질문에 필요하면 그 질문에 맞는 Cypher 쿼리
+스키마로 답할 수 있는, 지분공시 제출인·출자·계열 관계에 대한 집계·랭킹·비교·교집합·
+역방향·다단계 경로 조회 같은 그래프 탐색이 질문에 필요하면 그 질문에 맞는 Cypher 쿼리
 하나만 출력하세요 (MATCH, WHERE, RETURN, ORDER BY, LIMIT, count()만 사용하고
 CREATE/MERGE/SET/DELETE/REMOVE/DROP/LOAD CSV는 절대 쓰지 마세요). 회사 소개나
 재무/사업내용처럼 그래프 탐색이 필요 없는 질문이면 다른 설명 없이 정확히
 NONE 이라고만 출력하세요. 쿼리든 NONE이든 그 외 설명은 절대 덧붙이지 마세요.
 
 스키마:
-(:Company {{corp_code, name, stock_code}})
+(:Company {{corp_code, name, stock_code, name_key, reg_no}})
 (:Report {{rcept_no, report_nm, rcept_dt, pblntf_ty}})
 (:Filer {{name}})
 (:Article {{url, title, published_date}})
 (:Media {{name}})
+(:BusinessGroup {{name, name_key}})
 (:Report)-[:FILED_BY]->(:Company)
 (:Filer)-[:DISCLOSED]->(:Report)
 (:Article)-[:ABOUT]->(:Company)
 (:Media)-[:PUBLISHED]->(:Article)
+(:Company)-[:OWNS {{ratio, shares, book_value, purpose, as_of, rcept_no}}]->(:Company)
+(:Company)-[:MEMBER_OF {{listed, as_of, rcept_nos}}]->(:BusinessGroup)
+워치리스트 기업만 corp_code가 있다. OWNS는 사업보고서 타법인출자 현황의 기말 지분율(%)·장부가액(백만원),
+MEMBER_OF는 계열회사 현황의 기업집단 소속이다. as_of는 기준일, rcept_no는 출처 공시다.
 
 현재 대상 기업의 corp_code: '{corp_code}'
 
@@ -81,7 +86,7 @@ NONE 이라고만 출력하세요. 쿼리든 NONE이든 그 외 설명은 절대
 SYSTEM_PROMPT_TEMPLATE = """당신은 DART 전자공시 자료를 근거로 기업 정보를 설명하는 어시스턴트입니다.
 아래 context는 해당 기업이 금융감독원에 제출한 사업보고서/반기보고서/분기보고서
 원문에서 발췌한 내용이고, 그래프 정보는 지분공시(주식등의대량보유상황보고서,
-임원ㆍ주요주주소유보고서)에서 추출한 제출인 관계입니다. 이 정보들만 근거로
+임원ㆍ주요주주소유보고서)의 제출인 관계와 사업보고서 표에서 추출한 출자·계열 관계입니다. 이 정보들만 근거로
 답변하고, 없는 내용이면 모른다고 답하세요. 답변에는 근거가 된 공시명과 섹션을
 함께 언급하세요. 한국어로 답변하세요. 뉴스 목록을 요청받으면 제목, 출처, 날짜,
 링크만 간결하게 나열하고, 관련성 여부에 대한 부연 설명이나 주석은 달지 마세요.
@@ -90,7 +95,7 @@ SYSTEM_PROMPT_TEMPLATE = """당신은 DART 전자공시 자료를 근거로 기�
 context:
 {context}
 
-그래프 정보 (지분공시 제출인 관계 및 뉴스 기사의 다른 기업 언급):
+그래프 정보 (지분·출자·계열 관계 및 뉴스 기사의 다른 기업 언급):
 {graph}
 """.replace("{untrusted_rule}", UNTRUSTED_RULE)
 

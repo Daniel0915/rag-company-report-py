@@ -295,10 +295,19 @@ def build_tools(ctx: ToolContext) -> list[ToolSpec]:
         ),
         ToolSpec(
             "query_ownership_graph",
-            "Neo4j 그래프에서 지분공시 제출인 관계를 조회하는 읽기 전용 Cypher를 실행한다. "
+            "Neo4j 그래프에서 지분공시 제출인, 출자(OWNS), 계열(MEMBER_OF) 관계를 조회하는 읽기 전용 Cypher를 실행한다. "
             "MATCH, WHERE, RETURN, ORDER BY, LIMIT, count()만 허용하며 쓰기 구문은 거부된다. "
-            "집계·랭킹·교집합·역방향 조회에 쓴다. 결과는 최대 200행, 실행 시간은 10초로 제한된다.\n\n"
-            f"스키마:\n{GRAPH_SCHEMA_TEXT}\n\n현재 대상 기업의 corp_code: '{ctx.corp_code}'",
+            "집계·랭킹·교집합·역방향·다단계 경로 조회에 쓴다. 결과는 최대 200행, 실행 시간은 10초로 제한된다.\n\n"
+            f"스키마:\n{GRAPH_SCHEMA_TEXT}\n\n현재 대상 기업의 corp_code: '{ctx.corp_code}'\n\n"
+            "예시 (경로는 노드 전체가 아니라 name, ratio, as_of만 돌려준다):\n"
+            f"- 여러 단계 출자: MATCH p=(:Company {{corp_code:'{ctx.corp_code}'}})-[:OWNS*1..3]->(x:Company) "
+            "RETURN [n IN nodes(p) | n.name] AS path, [r IN relationships(p) | r.ratio] AS ratios LIMIT 50\n"
+            f"- 순환출자: MATCH p=(a:Company {{corp_code:'{ctx.corp_code}'}})-[:OWNS*2..4]->(a) "
+            "RETURN [n IN nodes(p) | n.name] AS path, [r IN relationships(p) | r.ratio] AS ratios\n"
+            f"- 이 회사를 보유한 회사: MATCH (o:Company)-[r:OWNS]->(:Company {{corp_code:'{ctx.corp_code}'}}) "
+            "RETURN o.name, r.ratio, r.as_of, r.rcept_no ORDER BY r.ratio DESC\n"
+            f"- 같은 기업집단 계열사: MATCH (:Company {{corp_code:'{ctx.corp_code}'}})-[:MEMBER_OF]->(g)<-[m:MEMBER_OF]-(c) "
+            "RETURN g.name, count(c)",
             _schema({"cypher": {"type": "string", "description": "읽기 전용 Cypher 쿼리"}}, ["cypher"]),
             lambda args: _query_ownership_graph(ctx, args),
         ),
