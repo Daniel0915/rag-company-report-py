@@ -12,6 +12,7 @@ NOT_IN_SOURCE = "원문에 없는 이름"
 NUMBER_NOT_IN_ROW = "원문에 없는 숫자"
 RATIO_OUT_OF_RANGE = "지분율 범위 밖"
 DUPLICATE_ROW = "중복 행"
+NOT_HELD_AT_YEAR_END = "기말 보유 없음"
 
 _NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 _LETTER = re.compile(r"[가-힣A-Za-z]")
@@ -79,6 +80,8 @@ def _investment_problem(row: InvestmentRow, lines: list[str]) -> str | None:
     ranges = _row_ranges(row.name, lines)
     if not ranges:
         return NOT_IN_SOURCE
+    if row.shares is None and row.ratio is None and row.book_value is None:
+        return NOT_HELD_AT_YEAR_END
     if row.ratio is not None and not 0 <= row.ratio <= 100:
         return RATIO_OUT_OF_RANGE
     values = [v for v in (row.shares, row.ratio, row.book_value) if v is not None]

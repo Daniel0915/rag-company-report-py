@@ -63,3 +63,10 @@ def test_conflicting_affiliate_duplicates_merge_into_the_fullest_row():
     rows = [AffiliateRow(name="(주)한화"), AffiliateRow(name="(주)한화", listed=True, reg_no="110111-0002959")]
     kept, dropped = validate_affiliates(rows, src)
     assert kept == [rows[1]] and dropped == []
+
+
+def test_fully_disposed_investment_is_not_kept():
+    # 기말 수량·지분율·장부가액이 모두 '-'이면 기준일에 보유하지 않는다. OWNS로 남기면 없는 관계가 된다
+    src = INVEST + "삼성바이오에피스㈜ | 비상장 | 2012.02.28 | 경영참여 | 139,995 | 20,684 | 100 | 3,265,180 | -20,684 | -3,265,180 | - | - | - | -\n"
+    kept, dropped = validate_investments([InvestmentRow(name="삼성바이오에피스㈜", purpose="경영참여")], src)
+    assert kept == [] and dropped == [Dropped("investment", "삼성바이오에피스㈜", "기말 보유 없음")]
