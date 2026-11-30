@@ -19,9 +19,9 @@ DART 전자공시와 뉴스를 근거로 답하는 AI 챗봇입니다. **RAG**�
 | --- | --- | --- |
 | **RAG** | 공시·뉴스를 기업별 Neo4j 벡터 인덱스에 저장하고, 벡터 검색과 그래프 조회(Text2Cypher)로 근거를 찾습니다 | [docs/guide/rag.md](docs/guide/rag.md) |
 | **Tool Calling** | DeepSeek가 도구 13개 중 필요한 것을 골라 부르는 에이전트 루프입니다. 질문당 최대 6번 호출합니다 | [docs/guide/agent.md](docs/guide/agent.md) |
-| **MCP** | 남이 만든 MCP 서버(opendart-mcp, pykrx-mcp)를 MCP 클라이언트로 붙이고, Claude CLI에는 우리 MCP 서버를 붙입니다 | [docs/guide/agent.md](docs/guide/agent.md#외부-mcp-도구) |
+| **MCP** | 남이 만든 MCP 서버(opendart-mcp, pykrx-mcp)를 MCP 클라이언트로 붙여, 에이전트가 그 도구를 바로 씁니다 | [docs/guide/agent.md](docs/guide/agent.md#외부-mcp-도구) |
 | **가드레일** | 질문 검사, 바깥 자료 속 지시문 제거, 답변 검사(근거 없는 숫자, 투자 권유, 키 노출)를 합니다 | [docs/guide/guardrails.md](docs/guide/guardrails.md) |
-| **Eval** | 64문항 정답셋을 실제 경로로 돌려 규칙과 Claude로 채점하고, 실행끼리 비교합니다 | [docs/guide/evaluation.md](docs/guide/evaluation.md) |
+| **Eval** | 64문항 정답셋을 실제 경로로 돌려 규칙과 LLM으로 채점하고, 실행끼리 비교합니다 | [docs/guide/evaluation.md](docs/guide/evaluation.md) |
 
 ## RAG: 공시를 찾아 근거로 답한다
 
@@ -47,20 +47,18 @@ DART 전자공시와 뉴스를 근거로 답하는 AI 챗봇입니다. **RAG**�
 | `dart_*` 4개 | 최대주주, 배당, 임원, 재무지표 (외부 MCP) |
 | `krx_*` 3개 | 일별 주가, 시가총액, PER·PBR (외부 MCP, 시가총액·PER은 KRX 계정 필요) |
 
-같은 도구 정의를 세 가지 방식으로 연결합니다. DeepSeek와 로컬 모델은 OpenAI 형식 함수 호출로 우리 서버가 루프를 돌립니다. Claude는 구독 CLI라서 MCP로 붙입니다.
+DeepSeek가 OpenAI 형식 함수 호출로 도구를 고르면, 우리 서버의 루프가 도구를 실행하고 결과를 다시 넘깁니다. 도구 정의는 `app/agent/tools.py` 한 곳에 있습니다.
 
 ## MCP: 남의 도구를 꽂고, 우리 도구를 내준다
 
 ```mermaid
 flowchart LR
+    llm["DeepSeek API"] <-->|"함수 호출"| loop
     subgraph app["우리 앱 (FastAPI)"]
-        loop["에이전트 루프<br/>(DeepSeek · 로컬)"]
-        ours["우리 MCP 서버<br/>mcp_server.py"]
+        loop["에이전트 루프"]
         pool["MCP 클라이언트<br/>mcp_pool.py"]
     end
-    cli["Claude CLI"] -->|"MCP stdio"| ours
     loop --> pool
-    ours --> pool
     pool -->|"MCP stdio · uvx"| dart["opendart-mcp"]
     pool -->|"MCP stdio · uvx"| krx["pykrx-mcp"]
     dart --> dartapi["OpenDART API"]
@@ -68,7 +66,8 @@ flowchart LR
 ```
 
 - **MCP 클라이언트:** 외부 MCP 서버의 도구 목록을 받아 고른 것만 에이전트 도구로 붙입니다(opendart-mcp 83개 중 4개, pykrx-mcp 중 3개). 회사 코드와 종목 코드는 모델에게 보이지 않고 우리가 넣습니다. 결과는 표 형식으로 줄여 4,000자 안에 담고, 키는 가립니다.
-- **MCP 서버:** Claude CLI에는 우리 도구를 MCP 서버로 감싸 붙입니다. 이 서버는 외부 MCP 서버로 중계하는 클라이언트 역할도 합니다.
+- **요청마다 띄우고 닫습니다.** 외부 서버는 그 도구가 처음 불릴 때 `uvx`로 띄우고, 질문이 끝나면 닫습니다. 서버가 안 뜨거나 늦으면 그 호출만 실패로 끝나고, 에이전트는 다른 도구로 계속 답합니다.
+- **MCP 서버도 있습니다.** 우리 도구를 MCP 서버(`app/agent/mcp_server.py`)로 감싸 두어, 다른 MCP 클라이언트에서도 쓸 수 있습니다.
 - **효과(64문항, DeepSeek 에이전트):** 외부 MCP 도구를 켜니 기존 52문항 정답이 29개에서 33개로, 새 도구 문항 12개 정답이 10개에서 12개로 늘었습니다. 문항당 도구 호출은 5.25회에서 4.72회로 줄었습니다.
 
 ## 가드레일: 위험한 입력과 출력을 막는다
@@ -95,7 +94,7 @@ Stanford CS329Z 17강("Safety and Risks")의 순서를 따랐습니다. 먼저 �
 - **정답셋:** 기업 5곳의 64문항입니다. 답 있는 질문, 답 없는 질문(올바르게 거절해야 함), 도구가 필요한 질문으로 나뉩니다. 각 문항에 기대 답, 꼭 들어가야 할 숫자, 근거 섹션, 기대 도구가 붙어 있습니다.
 - **채점:**
   - 규칙 채점: 검색 적중, 사실 포함, 거절, 근거 없는 숫자, 도구 선택
-  - Claude 채점: 정답 여부, 근거 충실도. 구독 CLI를 써서 API 과금이 없습니다
+  - LLM 채점: 정답 여부, 근거 충실도
 - **명령:** `python -m app.eval run`으로 돌리고, `compare`로 두 실행을 비교하고, `guard`로 가드레일을 잽니다.
 - **지금까지 확인한 것:**
   - 틀린 답 대부분은 모델이 아니라 검색에서 맞는 공시를 못 찾은 경우였습니다.
@@ -152,7 +151,7 @@ flowchart LR
 ## 기술 스택
 
 - **백엔드:** Python 3.11+ (개발은 3.14), FastAPI, Pydantic Settings, SSE 스트리밍
-- **LLM:** DeepSeek V4.1 Flash(공식 API, OpenAI 호환 `openai` SDK). 비교용으로 로컬 Ollama `qwen2.5:3b`와 구독 Claude CLI도 API로 쓸 수 있습니다
+- **LLM:** DeepSeek V4.1 Flash(공식 API, OpenAI 호환 `openai` SDK)
 - **임베딩·저장:** Ollama `bge-m3`(1024차원), Neo4j 벡터 인덱스와 그래프
 - **MCP:** 공식 `mcp` Python SDK(클라이언트·서버), 외부 서버는 `uvx`로 따로 띄웁니다
 - **수집:** DART Open API, 네이버 뉴스 페이지 파싱, launchd 주간 배치
@@ -163,7 +162,7 @@ flowchart LR
 
 ```
 app/
-  agent/        에이전트 루프, 도구, 실행기, MCP 서버·클라이언트, Claude CLI 연결
+  agent/        에이전트 루프, 도구, 실행기, MCP 서버·클라이언트
   guardrails/   질문 검사, 자료 정리, 답변 검사
   services/     기본 RAG 답변, 색인, 그래프 조회, 뉴스·PDF 수집
   vector/       Neo4j 벡터 저장소
@@ -180,7 +179,7 @@ docs/           가이드, 구조, 개선 이력, 설계 문서
 | --- | --- |
 | [설치와 실행](docs/guide/setup.md) | 사전 준비, 실행, 공시 수집(주간 배치) |
 | [RAG: 검색과 그래프](docs/guide/rag.md) | 아키텍처, 그래프 스키마, 검색 전략 |
-| [에이전트, Tool Calling, MCP](docs/guide/agent.md) | 도구, 외부 MCP, provider별 차이, 호출 한도 |
+| [에이전트, Tool Calling, MCP](docs/guide/agent.md) | 도구, 외부 MCP, 호출 한도 |
 | [가드레일](docs/guide/guardrails.md) | 단계별 동작과 측정 |
 | [답변 평가](docs/guide/evaluation.md) | 정답셋, 실행·비교 명령, 지표 |
 | [API와 패키지 구조](docs/guide/reference.md) | 엔드포인트, 패키지, 운영 참고 |
