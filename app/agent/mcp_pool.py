@@ -17,6 +17,7 @@ from anyio.from_thread import BlockingPortal, start_blocking_portal
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
+from app import flow
 from app.agent.external_mcp import EXTERNAL_SERVERS, ExternalMcpError, redact_secrets
 from app.config import Settings
 
@@ -100,9 +101,17 @@ class ExternalMcpPool:
             raise ExternalMcpError(f"등록되지 않은 외부 서버: {server}")
         if server in self._broken:
             raise ExternalMcpError(f"{server} 서버를 이번 요청에서 쓸 수 없습니다")
+        node = flow.MCP_NODES.get(server, "executor")
         try:
-            session = self._session(server)
-            result = self._ensure_portal().call(_call_tool, session, tool, arguments, self._timeout)
+            if server in self._sessions:
+                session = self._sessions[server][1]
+            else:
+                command = " ".join(self._commands[server])
+                with flow.step("mcp_start", node, "MCP 서버 띄우기", detail={"명령": command}):
+                    session = self._session(server)
+            with flow.step("mcp_call", node, f"tools/call {tool}", detail={"인자": arguments}) as s:
+                result = self._ensure_portal().call(_call_tool, session, tool, arguments, self._timeout)
+                s.done({"is_error": bool(result.is_error)})
         except Exception as e:  # noqa: BLE001 - 시작 실패, 시간 초과, 연결 끊김을 한 가지 오류로 모은다
             self._broken.add(server)
             reason = _reason(e)

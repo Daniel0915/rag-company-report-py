@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date
 
+from app import flow
 from app.agent.claude_agent import run_claude_agent
 from app.agent.context import open_tool_context
 from app.agent.executor import ToolExecutor
@@ -78,12 +79,11 @@ class AgentService:
     ) -> ChatResponse:
         if not corp_code or not corp_code.strip():
             raise ValueError("corpCode는 필수입니다")
-        agent_question = (
-            self._chat.rewrite_query(question, history, _normalize_provider(provider))
-            if history
-            else question
-        )
-        result = self.run(agent_question, corp_code, provider)
+        llm = _normalize_provider(provider)
+        with flow.step("service", "agentsvc", "에이전트 경로", frm="router", detail={"provider": llm}) as s:
+            agent_question = self._chat.rewrite_query(question, history, llm) if history else question
+            result = self.run(agent_question, corp_code, provider)
+            s.done({"도구 호출": len(result.records)})
         return ChatResponse(
             answer=result.answer,
             sources=_collect_sources(result.records),

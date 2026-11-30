@@ -148,6 +148,32 @@ Function Calling과 MCP의 차이는 연결하는 구간입니다.
 - **MCP는 앱과 도구 서버를 잇습니다.** `claude` 경로에서는 앱 역할을 `claude` CLI가 맡습니다. CLI는 우리 파이썬 함수를 직접 부를 수 없습니다. 그래서 같은 도구를 MCP 서버로 감싸 CLI에 붙입니다. CLI와 Claude 모델 사이는 여전히 Function Calling입니다.
 - **외부 MCP 도구에서는 우리 앱이 MCP 클라이언트입니다.** `AGENT_EXTERNAL_MCP=true`이면 `mcp_pool.py`가 `opendart-mcp`와 `pykrx-mcp`를 띄우고 `tools/call`을 보냅니다. `local`과 `deepseek`에서는 우리 서버가 직접 부르고, `claude`에서는 우리 MCP 서버가 서버이면서 클라이언트가 되어 외부 서버로 중계합니다.
 
+## 요청 흐름 패널은 어떻게 그려지나
+
+채팅 화면은 `/chat/stream`으로 질문을 보내고, 서버는 답을 만드는 동안 단계마다 흐름 이벤트를 흘립니다. 이벤트는 `app/flow.py`의 `step()`으로 실제 실행 지점에서 내고, 요청마다 켜지는 수집기(`ContextVar`)가 모읍니다. 기존 `/chat`과 평가에서는 수집기가 꺼져 있어 아무 일도 하지 않습니다.
+
+```mermaid
+sequenceDiagram
+    participant B as 채팅 화면 (FlowPanel.vue)
+    participant R as /chat/stream
+    participant W as 작업 스레드
+    participant S as 서비스·도구·MCP 풀
+
+    B->>R: 질문 (fetch, 본문 스트림으로 읽음)
+    R->>W: copy_context()로 수집기를 켠 채 실행
+    W->>S: chat_service.chat / agent_service.chat
+    S-->>W: flow.step(): start / end / error
+    W-->>R: 이벤트를 큐에 넣음
+    R-->>B: event: flow (노드 점등)
+    S-->>W: 답변
+    R-->>B: event: answer
+```
+
+- **기본 경로:** 서비스, 질문 다시 쓰기, 임베딩(`neo4j_store`), 벡터 검색, Text2Cypher, Cypher 또는 VectorCypher, 답변 생성 순으로 이벤트가 납니다.
+- **에이전트 경로:** 모델 호출(`loop.py`), 도구 실행(`ToolExecutor`), 도구 안의 하위 단계(벡터 검색, DART, Tavily, Cypher), 외부 MCP 서버 띄우기와 `tools/call`(`mcp_pool.py`)이 이벤트를 냅니다. 하위 단계의 출발 노드는 열려 있는 단계에서 정해집니다.
+- **Claude 경로:** 도구가 CLI가 띄운 우리 MCP 서버에서 돌아서, 서버가 트레이스 파일에 쓰는 시작·끝 줄을 0.2초마다 따라 읽어 이벤트로 바꿉니다(`claude_agent.py`의 `_TraceEvents`).
+- **화면:** 노드 좌표와 영역은 `frontend/src/flowGraph.ts`, 이벤트를 노드·선 상태로 바꾸는 규칙은 `frontend/src/flowStore.ts`에 있습니다. MCP 서버가 바깥 API로 가는 선은 우리 코드에서 보이지 않아 고정 지식으로 칠합니다.
+
 ## 데이터가 들어오는 길
 
 수집은 세 갈래입니다. 모두 텍스트를 청크로 나누고, Ollama `bge-m3`로 임베딩해, 회사별 Neo4j 벡터 인덱스(`company-report-index-{corp_code}`)에 넣습니다.
@@ -216,6 +242,7 @@ flowchart LR
 | `app/naver` | 네이버 뉴스 검색·기사 스크래퍼 (API 키 없음) |
 | `app/ingest` | 주간 수집 실행기, 상태 파일, 잠금, 알림 |
 | `app/eval` | 정답셋, 실행, 규칙 채점, Claude 채점, 비교 |
+| `frontend` | 채팅·관리자 화면 원본(Vue 3 + Vite). `npm run build`로 `static/`을 만든다 |
 | `static` | 빌드된 채팅·관리자 화면 |
 
 ## 사용하는 서비스

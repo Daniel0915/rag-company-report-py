@@ -4,8 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from app import flow
 from app.agent.tools import ToolResult, ToolSpec
-from app.agent.trace import ToolCallRecord, append_record
+from app.agent.trace import ToolCallRecord, append_record, append_start
 
 # 모델이 낸 인자 문자열이 JSON으로 해석되지 않을 때 원문을 이 키로 감싸 실행기에 넘긴다.
 RAW_ARGUMENTS_KEY = "_raw"
@@ -85,7 +86,15 @@ class ToolExecutor:
         return list(self._specs.values())
 
     def execute(self, name: str, arguments: dict) -> ToolResult:
-        result = self._run(name, arguments)
+        shown = json.dumps(arguments, ensure_ascii=False) if isinstance(arguments, dict) else repr(arguments)
+        with flow.step(
+            "tool_call", flow.tool_node(name), f"도구 실행 · {name}", frm="executor", tool=name,
+            detail={"인자": shown},
+        ) as s:
+            if self._trace_path is not None:
+                append_start(self._trace_path, len(self.records) + 1, name, arguments if isinstance(arguments, dict) else {})
+            result = self._run(name, arguments)
+            s.done({"ok": result.ok, "결과": result.text})  # 자르기는 수집기가 키를 가린 뒤에 한다
         record = ToolCallRecord(
             seq=len(self.records) + 1,
             name=name,

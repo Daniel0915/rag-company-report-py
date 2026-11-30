@@ -14,6 +14,17 @@ Eval CLI로 같은 정답셋을 실행해 검색 근거, 답변 정확도, 토�
 
 ## 사용 화면
 
+![채팅 화면 오른쪽의 요청 흐름 패널 - 에이전트가 주가 도구와 시세 MCP 서버를 실행하는 중이라 해당 노드가 주황으로 켜져 있음](docs/screenshots/07-request-flow.png)
+
+채팅 화면 오른쪽의 **요청 흐름** 패널은 질문이 지금 어느 부품을 지나고 있는지 실시간으로
+보여 줍니다. 노드는 한글 이름(영어 이름)과 종류(애플리케이션, 도구, LLM, MCP 서버, DB,
+외부 API)로 표시되고, 같은 영역은 점선 상자로 묶입니다. 실행 중인 노드와 선은 주황으로
+켜지고, 아래 기록에서 단계를 누르면 인자와 결과 요약을 펼쳐 볼 수 있습니다. 그림은 왼쪽부터
+클라이언트 → 애플리케이션 → LLM → MCP 서버 → DB·외부 API 순서입니다. 패널은 채팅을 내려도
+화면에 남아 있고, 접거나 넓게 볼 수 있습니다. 연결이 끊기면 진행 중이던 단계는 "중단"으로 닫힙니다. 서버가 `POST /api/company-report/chat/stream`으로 흐름 이벤트를
+흘리고(`app/flow.py`), 이벤트는 실제로 그 일이 일어나는 코드 지점에서만 냅니다. Claude
+에이전트는 도구가 CLI가 띄운 별도 프로세스에서 돌아서, 도구 단위까지만 보입니다.
+
 ![답변 모델(로컬/Claude) 토글, 검색 범위(topK) 조절, 마크다운으로 렌더링된 답변(표/목록/굵게)](docs/screenshots/02-chat-controls.png)
 
 기업을 고르고 질문하면 답변과 함께 근거 공시(회사명/보고서명/접수번호/섹션)를
@@ -229,17 +240,15 @@ uvicorn app.main:app --port 8080
 pytest
 ```
 
-`static/`은 원 프로젝트([rag-company-report](https://github.com/Daniel0915/rag-company-report))의
-`frontend/`(Vue)를 빌드한 결과물을 그대로 가져온 것이라, 이 저장소에는 프론트엔드
-소스가 없습니다. 프론트엔드를 수정하려면 원 프로젝트에서 빌드한 뒤 결과물을
-`static/`에 덮어씁니다:
+화면 원본(Vue 3 + Vite)은 이 저장소의 `frontend/`에 있습니다. 2026-11-29에 원 프로젝트
+([rag-company-report](https://github.com/Daniel0915/rag-company-report))의 `frontend/`
+(커밋 `21e0509`)를 옮겨 왔고, 이제 원 프로젝트 쪽은 이 서버의 원본이 아닙니다. 빌드하면
+결과물이 `static/`에 바로 생기고, 서버는 그 파일을 그대로 서빙합니다. 빌드 결과도 커밋합니다.
 
 ```bash
-cd ../rag-company-report/frontend
-npm install
-npm run build   # 결과물이 src/main/resources/static 으로 출력됨
-rm -rf ../../rag-company-report-py/static
-cp -r ../src/main/resources/static ../../rag-company-report-py/static
+cd frontend
+npm ci
+npm run build   # 결과물이 ../static 으로 출력됨 (static/을 비우고 새로 씀)
 ```
 
 ### 3) 사용 순서
@@ -553,6 +562,7 @@ python -m app.eval compare eval/runs/A.json eval/runs/B.json
 | GET | `/api/company-report/watchlist` | 워치리스트 기업 목록 조회 |
 | POST | `/api/company-report/index?bgn_de=&end_de=` | 워치리스트 기업의 공시 색인. 날짜를 모두 생략하면 `update`와 같이 마지막 성공 실행 이후 새 공시(7일 겹침)만 수집하고, `bgn_de`와 `end_de`를 둘 다 주면 그 기간을 backfill처럼 수집. 날짜를 하나만 주거나 형식이 틀리면 422, 이미 수집 중이면 409, DART 일일 한도 초과면 503 |
 | POST | `/api/company-report/chat` | `{ question, corpCode, history?, topK?, provider?, agent? }` → 답변 + 근거(공시/뉴스) 목록. `agent: true`면 도구 호출 기록(`toolCalls`)도 포함([에이전트 모드](#에이전트-모드)) |
+| POST | `/api/company-report/chat/stream` | 본문은 `/chat`과 같음 → `text/event-stream`. 진행 중에 `event: flow`(단계 이벤트: `seq`, `id`, `t_ms`, `phase`, `step`, `node`, `from`, `title`, `detail`, `tool`)를 흘리고, 마지막에 `event: answer`(`/chat`과 같은 응답) 또는 `event: error`. 채팅 화면의 요청 흐름 패널이 씀 |
 | POST | `/api/admin/news/fetch` | 워치리스트 전체 기업의 최신 뉴스를 검색·크롤링해 색인 |
 | GET | `/api/admin/documents` | 어드민 업로드 문서 목록 |
 | POST | `/api/admin/documents` | PDF 업로드 → 텍스트 추출 후 색인 |

@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from app import flow
 from app.agent.executor import RAW_ARGUMENTS_KEY, ToolExecutor
 from app.agent.tools import ToolSpec
 from app.llm.ollama import OllamaClient
@@ -71,8 +72,15 @@ def run_tool_loop(
     ]
     tokens: list[int] = []
 
+    calls = 0
+
     def call_model(allow_tools: bool) -> ModelStep:
-        step = model.step(messages, executor.specs, allow_tools=allow_tools)
+        nonlocal calls
+        calls += 1
+        node = getattr(model, "node", "agentsvc")
+        with flow.step("llm_call", node, f"모델 호출 #{calls}", detail={"메시지 수": len(messages)}) as s:
+            step = model.step(messages, executor.specs, allow_tools=allow_tools)
+            s.done({"고른 도구": ", ".join(c.name for c in step.tool_calls) or "없음 (최종 답변)"})
         if step.prompt_tokens is not None:
             tokens.append(step.prompt_tokens)
         return step
@@ -113,6 +121,8 @@ def _parse_arguments(raw) -> dict:
 class OllamaStepModel:
     """Ollama Function Calling 응답을 ModelStep으로 바꾸는 어댑터."""
 
+    node = "ollama_chat"
+
     def __init__(self, client: OllamaClient) -> None:
         self._client = client
 
@@ -132,6 +142,8 @@ class OllamaStepModel:
 
 class OpenAIStepModel:
     """OpenAI 호환 chat.completions(지금은 DeepSeek 공식 API) 응답을 ModelStep으로 바꾸는 어댑터."""
+
+    node = "deepseek"
 
     def __init__(self, client: OpenAICompatClient) -> None:
         self._client = client
