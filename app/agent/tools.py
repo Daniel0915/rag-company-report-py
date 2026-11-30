@@ -297,7 +297,9 @@ def build_tools(ctx: ToolContext) -> list[ToolSpec]:
             "query_ownership_graph",
             "Neo4j 그래프에서 지분공시 제출인, 출자(OWNS), 계열(MEMBER_OF) 관계를 조회하는 읽기 전용 Cypher를 실행한다. "
             "MATCH, WHERE, RETURN, ORDER BY, LIMIT, count()만 허용하며 쓰기 구문은 거부된다. "
-            "집계·랭킹·교집합·역방향·다단계 경로 조회에 쓴다. 결과는 최대 200행, 실행 시간은 10초로 제한된다.\n\n"
+            "집계·랭킹·교집합·역방향·다단계 경로 조회에 쓴다. 결과는 최대 200행, 실행 시간은 10초로 제한된다.\n"
+            "OWNS·MEMBER_OF는 기업별 최신 사업보고서 1건의 기말 값(as_of 하나)만 담는다. 과거 연도·특정 보고서 기준이나 "
+            "기초·기말 변동을 묻는 질문에는 쓰지 말고 search_disclosures로 그 보고서 원문을 찾는다.\n\n"
             f"스키마:\n{GRAPH_SCHEMA_TEXT}\n\n현재 대상 기업의 corp_code: '{ctx.corp_code}'\n\n"
             "예시 (경로는 노드 전체가 아니라 name, ratio, as_of만 돌려준다):\n"
             f"- 여러 단계 출자: MATCH p=(:Company {{corp_code:'{ctx.corp_code}'}})-[:OWNS*1..3]->(x:Company) "

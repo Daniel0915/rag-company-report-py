@@ -267,3 +267,16 @@ def test_agent_prompt_routes_relation_questions_to_graph():
     from app.agent.prompts import AGENT_SYSTEM_PROMPT
 
     assert "지분·출자·계열" in AGENT_SYSTEM_PROMPT and "as_of" in AGENT_SYSTEM_PROMPT
+
+
+def test_graph_description_says_it_is_latest_report_snapshot():
+    # 그래프는 기업별 최신 사업보고서 1건의 기말 값만 담는다. 과거 기준일 질문은 공시 검색으로 보내야 한다
+    d = _tool(fake_ctx(), "query_ownership_graph").description
+    assert "최신 사업보고서" in d and "search_disclosures" in d
+
+
+def test_agent_prompt_sends_past_or_specific_report_questions_to_search():
+    from app.agent.prompts import AGENT_SYSTEM_PROMPT
+
+    rule = next(line for line in AGENT_SYSTEM_PROMPT.splitlines() if "query_ownership_graph를 쓰고" in line)
+    assert "최신 사업보고서" in rule and "search_disclosures" in rule and "기초" in rule
