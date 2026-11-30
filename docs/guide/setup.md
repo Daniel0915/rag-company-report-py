@@ -15,7 +15,7 @@ flowchart LR
 | Python 3.11 이상과 [uv](https://docs.astral.sh/uv/) | Python 환경과 패키지를 준비합니다 | `uv sync` |
 | Docker와 Neo4j | 공시·뉴스의 벡터와 그래프를 저장합니다 | 아래 Docker 명령 |
 | Ollama `bge-m3` | 문서와 질문을 임베딩합니다 | `ollama serve`로 실행하고 다른 터미널에서 `ollama pull bge-m3` |
-| `.env` | API 키와 연결 설정을 읽습니다 | `cp .env.example .env` |
+| `.env` | DeepSeek·DART 등 API 키를 넣습니다. 커밋하지 않습니다 | `cp .env.example .env` 후 채우기 |
 | Node.js와 npm | 화면을 다시 빌드할 때 필요합니다 | `frontend/`에서 `npm ci` |
 
 ### Neo4j 실행
@@ -37,22 +37,9 @@ docker run -d --name company-report-neo4j \
 - `-v`는 데이터와 로그를 이름 있는 볼륨에 저장합니다. 컨테이너를 다시 만들어도 같은 볼륨을 쓰면 색인이 유지됩니다.
 - `--tmpfs`는 실행 중에만 필요한 PID 파일을 임시로 보관합니다. 컨테이너를 다시 켤 때 이전 PID 파일 때문에 Neo4j 시작이 실패하는 일을 막습니다.
 
-### 환경 변수
-
-저장소 루트에 `.env`를 만들고 필요한 항목을 채웁니다. 기본 설정은 [`app/config.py`](../../app/config.py)에 있습니다.
-
-| 이름 | 필수 여부 | 용도 |
-| --- | --- | --- |
-| `DEEPSEEK_API_KEY` | 답변에 필수 | DeepSeek API 호출 |
-| `DART_API_KEY` | 공시 수집·DART 조회에 필수 | [Open DART API](https://opendart.fss.or.kr) 호출 |
-| `TAVILY_API_KEY` | 선택 | 에이전트 웹 검색 |
-| `KRX_ID`, `KRX_PW` | 선택 | 시가총액·투자지표 조회에 두 항목 모두 필요 |
-| `NEO4J_URI` | 기본 주소와 다를 때 | Neo4j 연결 주소 |
-| `OLLAMA_BASE_URL` | 기본 주소와 다를 때 | Ollama 임베딩 서버 주소 |
-
 ## 2) 실행
 
-저장소 루트에서 실행합니다. 첫 명령은 `PORT` 설정을 읽으며 기본 포트는 8080입니다. 개발 중 자동 재시작이 필요하면 Uvicorn 명령에 `--reload`를 붙입니다.
+저장소 루트에서 실행합니다. 기본 포트는 8080입니다. 개발 중 자동 재시작이 필요하면 Uvicorn 명령에 `--reload`를 붙입니다.
 
 ```bash
 uv run python -m app.main

@@ -27,21 +27,21 @@ flowchart TD
 
 ## 도구 13개
 
-| 도구 | 데이터 출처 | 기능 | 필요한 설정·서비스 |
+| 도구 | 데이터 출처 | 기능 | 필요한 것 |
 | --- | --- | --- | --- |
 | `search_disclosures` | Neo4j 벡터 인덱스 | 공시·뉴스 청크 검색. `doc_type=NEWS`는 뉴스만 검색 | Ollama `bge-m3` |
-| `get_financials` | DART API | 주요 계정(매출, 영업이익, 순이익) | `DART_API_KEY` |
+| `get_financials` | DART API | 주요 계정(매출, 영업이익, 순이익) | DART API 키 |
 | `list_recent_disclosures` | Neo4j 그래프 | 최근 공시 목록 (기간·유형·개수) | - |
 | `query_ownership_graph` | Neo4j 그래프 | 읽기 전용 Cypher (최대 200행, 10초) | - |
 | `calculate` | - | 사칙연산과 괄호 | - |
-| `web_search` | Tavily | 공시에 없는 정보 | `TAVILY_API_KEY` |
-| `dart_largest_shareholder` | 외부 MCP · `opendart-mcp` | 최대주주·특수관계인 지분 | `DART_API_KEY` |
-| `dart_dividend` | 외부 MCP · `opendart-mcp` | 주당 배당금, 배당성향, 배당수익률 | `DART_API_KEY` |
-| `dart_executives` | 외부 MCP · `opendart-mcp` | 임원 현황 | `DART_API_KEY` |
-| `dart_financial_index` | 외부 MCP · `opendart-mcp` | 수익성·안정성·성장성·활동성 지표 | `DART_API_KEY` |
+| `web_search` | Tavily | 공시에 없는 정보 | Tavily API 키 |
+| `dart_largest_shareholder` | 외부 MCP · `opendart-mcp` | 최대주주·특수관계인 지분 | DART API 키 |
+| `dart_dividend` | 외부 MCP · `opendart-mcp` | 주당 배당금, 배당성향, 배당수익률 | DART API 키 |
+| `dart_executives` | 외부 MCP · `opendart-mcp` | 임원 현황 | DART API 키 |
+| `dart_financial_index` | 외부 MCP · `opendart-mcp` | 수익성·안정성·성장성·활동성 지표 | DART API 키 |
 | `krx_stock_price` | 외부 MCP · `pykrx-mcp` | 일별 시가·고가·저가·종가·거래량 (최대 31일) | - |
-| `krx_market_cap` | 외부 MCP · `pykrx-mcp` | 일별 시가총액·상장주식 수 (최대 31일) | `KRX_ID`, `KRX_PW` |
-| `krx_market_fundamentals` | 외부 MCP · `pykrx-mcp` | 일별 PER·PBR·EPS·BPS (최대 31일) | `KRX_ID`, `KRX_PW` |
+| `krx_market_cap` | 외부 MCP · `pykrx-mcp` | 일별 시가총액·상장주식 수 (최대 31일) | KRX 계정 |
+| `krx_market_fundamentals` | 외부 MCP · `pykrx-mcp` | 일별 PER·PBR·EPS·BPS (최대 31일) | KRX 계정 |
 
 기업이 워치리스트에 없거나, 결과가 비어 있거나, 외부 API 오류가 나면 `ok=false`를 반환합니다. 모델은 다른 도구를 쓰거나 이미 확보한 근거로 답할 수 있습니다.
 
@@ -121,20 +121,6 @@ DeepSeek 에이전트의 호출 예시는 [채팅 요청과 출처](reference.md
 | 검색 개수 | 모델이 검색 도구의 인자로 정합니다 |
 
 요청의 진행 단계는 `/chat/stream`에서 받을 수 있습니다. [스트리밍 응답](reference.md#스트리밍-응답)
-
-## 설정 (`.env`)
-
-| 이름 | 기본값 | 용도 |
-| --- | --- | --- |
-| `DEEPSEEK_API_KEY` | - | DeepSeek 공식 API 키 (선불 크레딧) |
-| `DEEPSEEK_MODEL` | `deepseek-flash` | 모델 이름 |
-| `AGENT_MAX_TOOL_CALLS` | `6` | 질문당 도구 호출 한도 |
-| `AGENT_EXTERNAL_MCP` | `true` | 외부 MCP 도구 사용 여부 |
-| `AGENT_EXTERNAL_MCP_TIMEOUT_SECONDS` | `30` | 외부 서버 시작·호출 시간 제한 |
-| `TAVILY_API_KEY` | - | `web_search`에 필요합니다. 비어 있으면 해당 호출이 실패합니다 |
-| `KRX_ID`, `KRX_PW` | - | 시가총액·투자지표 도구를 쓰려면 둘 다 필요합니다 |
-
-DeepSeek 공식 API는 응답에 비용을 포함하지 않습니다. 실제 사용액은 DeepSeek 콘솔에서 확인합니다.
 
 ## 에이전트 평가
 

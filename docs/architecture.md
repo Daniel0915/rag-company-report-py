@@ -131,7 +131,7 @@ flowchart TB
         t6["calculate<br/>→ 로컬 계산"]
     end
 
-    subgraph X["외부 MCP 도구 (external_mcp.py, AGENT_EXTERNAL_MCP=true일 때)"]
+    subgraph X["외부 MCP 도구 (external_mcp.py)"]
         x1["dart_largest_shareholder · dart_dividend<br/>dart_executives · dart_financial_index"]
         x2["krx_stock_price"]
         x3["KRX 로그인 도구<br/>krx_market_cap · krx_market_fundamentals"]
@@ -146,7 +146,7 @@ Function Calling과 MCP의 차이는 연결하는 구간입니다.
 
 - **Function Calling은 모델과 앱을 잇습니다.** 모델이 "이 도구를 이 인자로 불러 달라"고 답하고, 앱이 실행합니다. `local`과 `deepseek`는 우리 서버가 앱 역할을 하므로 도구 함수를 직접 부릅니다.
 - **MCP는 앱과 도구 서버를 잇습니다.** `claude` 경로에서는 앱 역할을 `claude` CLI가 맡습니다. CLI는 우리 파이썬 함수를 직접 부를 수 없습니다. 그래서 같은 도구를 MCP 서버로 감싸 CLI에 붙입니다. CLI와 Claude 모델 사이는 여전히 Function Calling입니다.
-- **외부 MCP 도구에서는 우리 앱이 MCP 클라이언트입니다.** `AGENT_EXTERNAL_MCP=true`이면 `mcp_pool.py`가 `opendart-mcp`와 `pykrx-mcp`를 띄우고 `tools/call`을 보냅니다. `local`과 `deepseek`에서는 우리 서버가 직접 부르고, `claude`에서는 우리 MCP 서버가 서버이면서 클라이언트가 되어 외부 서버로 중계합니다.
+- **외부 MCP 도구에서는 우리 앱이 MCP 클라이언트입니다.** 외부 MCP 도구를 켜면 `mcp_pool.py`가 `opendart-mcp`와 `pykrx-mcp`를 띄우고 `tools/call`을 보냅니다. `local`과 `deepseek`에서는 우리 서버가 직접 부르고, `claude`에서는 우리 MCP 서버가 서버이면서 클라이언트가 되어 외부 서버로 중계합니다.
 
 ## 요청 흐름 패널은 어떻게 그려지나
 
