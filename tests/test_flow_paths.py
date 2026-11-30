@@ -49,12 +49,14 @@ def test_basic_path_event_order():
         service.chat("배당금은?", CORP, 4, [ChatTurnDto(role="user", content="안녕")], "local")
     assert _starts(events) == [
         ("service", "chatsvc", "router"),
+        ("guard_input", "guard", "chatsvc"),
         ("rewrite", "ollama_chat", "chatsvc"),
         ("embed", "ollama_embed", "chatsvc"),
         ("vector_search", "neo4j", "chatsvc"),
         ("text2cypher", "ollama_chat", "chatsvc"),
         ("vector_cypher", "neo4j", "chatsvc"),
         ("llm_call", "ollama_chat", "chatsvc"),
+        ("guard_output", "guard", "chatsvc"),
     ]
     assert all(e.phase != "error" for e in events)
 
@@ -73,7 +75,7 @@ def test_text2cypher_query_runs_as_cypher_step():
     with flow.recording(events.append):
         service.chat("최대주주는?", CORP, 4, [], "local")
     steps = [s for s, _, _ in _starts(events)]
-    assert steps[-2:] == ["cypher", "llm_call"] and "vector_cypher" not in steps
+    assert steps[-3:] == ["cypher", "llm_call", "guard_output"] and "vector_cypher" not in steps
 
 
 class _Embedding:

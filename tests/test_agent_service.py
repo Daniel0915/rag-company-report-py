@@ -32,7 +32,10 @@ def _rec(seq, name, sources, text="결과" * 200):
 
 
 def _settings(external=False, krx_auth=False):
-    return SimpleNamespace(agent_max_tool_calls=6, agent_external_mcp=external, krx_auth_configured=krx_auth)
+    return SimpleNamespace(
+        agent_max_tool_calls=6, agent_external_mcp=external, krx_auth_configured=krx_auth,
+        dart_api_key="", deepseek_api_key="", tavily_api_key="", krx_id="", krx_pw="",
+    )
 
 
 def _service(external=False, krx_auth=False):
@@ -83,7 +86,7 @@ def test_agent_chat_rewrites_with_history():
     history = [ChatTurnDto(role="user", content="a")]
     svc.chat("후속", CORP, history, "claude")
     svc._chat.rewrite_query.assert_called_once_with("후속", history, "claude")
-    svc.run.assert_called_once_with("재작성", CORP, "claude")
+    svc.run.assert_called_once_with("재작성", CORP, "claude", advice=False)
 
 
 def test_agent_chat_without_history_skips_rewrite():
@@ -91,7 +94,7 @@ def test_agent_chat_without_history_skips_rewrite():
     _stub_run(svc, [])
     svc.chat("q", CORP, [], None)
     svc._chat.rewrite_query.assert_not_called()
-    svc.run.assert_called_once_with("q", CORP, None)
+    svc.run.assert_called_once_with("q", CORP, None, advice=False)
 
 
 def test_agent_run_local_uses_tool_loop(monkeypatch):

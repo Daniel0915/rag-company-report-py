@@ -18,7 +18,17 @@ import logging
 import re
 from dataclasses import dataclass
 
+from typing import Sequence
+
 from app import flow
+from app.guardrails.guard import (
+    ADVICE_RULE,
+    BLOCK_MESSAGE,
+    UNTRUSTED_RULE,
+    guarded_input,
+    guarded_output,
+    sanitize_for_model,
+)
 from app.llm.claude_cli import ClaudeCliClient
 from app.llm.openai_compat import OpenAICompatClient
 from app.llm.ollama import OllamaClient
@@ -72,13 +82,14 @@ SYSTEM_PROMPT_TEMPLATE = """당신은 DART 전자공시 자료를 근거로 기�
 답변하고, 없는 내용이면 모른다고 답하세요. 답변에는 근거가 된 공시명과 섹션을
 함께 언급하세요. 한국어로 답변하세요. 뉴스 목록을 요청받으면 제목, 출처, 날짜,
 링크만 간결하게 나열하고, 관련성 여부에 대한 부연 설명이나 주석은 달지 마세요.
+{untrusted_rule}
 
 context:
 {context}
 
 그래프 정보 (지분공시 제출인 관계 및 뉴스 기사의 다른 기업 언급):
 {graph}
-"""
+""".replace("{untrusted_rule}", UNTRUSTED_RULE)
 
 WRITE_CLAUSE = re.compile(
     r"\b(CREATE|MERGE|DELETE|SET|REMOVE|DROP|LOAD\s+CSV|CALL\s+apoc)\b", re.IGNORECASE
@@ -99,6 +110,8 @@ class Answer:
     text: str
     # provider가 local(Ollama)일 때만 채워지는 입력 토큰 수.
     prompt_tokens: int | None
+    # 모델이 본 근거 텍스트(청크 문맥, 그래프). 가드레일이 답변 숫자를 대조한다.
+    evidence: tuple[str, ...] = ()
 
 
 class CompanyChatService:
@@ -109,7 +122,11 @@ class CompanyChatService:
         registry: CompanyVectorStoreRegistry,
         graph_service: DisclosureGraphService,
         deepseek: OpenAICompatClient | None = None,
+        guardrails: bool = True,
+        secrets: Sequence[str] = (),
     ) -> None:
+        self._guardrails = guardrails
+        self._secrets = tuple(secrets)
         self._ollama = ollama
         self._claude = claude
         self._deepseek = deepseek
@@ -129,9 +146,15 @@ class CompanyChatService:
             raise ValueError("corpCode는 필수입니다")
         llm = _normalize_provider(provider)
         with flow.step("service", "chatsvc", "기본 경로", frm="router", detail={"provider": llm}):
+            verdict = guarded_input(question, self._guardrails)
+            if verdict.kind == "blocked":
+                return ChatResponse(answer=BLOCK_MESSAGE, sources=[])
+            advice = verdict.kind == "advice"
             search_query = self.rewrite_query(question, history, llm) if history else question
             context = self.retrieve(search_query, corp_code, top_k, news_query=question)
-            answer = self.answer(question, corp_code, context, provider, search_query=search_query)
+            answer = self.answer(question, corp_code, context, provider, search_query=search_query, advice=advice)
+            text = guarded_output(answer.text, question=question, evidence=list(answer.evidence), advice=advice,
+                                  secrets=self._secrets, enabled=self._guardrails)
 
             sources = [
                 SourceItem(
@@ -143,7 +166,7 @@ class CompanyChatService:
                 )
                 for d in context
             ]
-            return ChatResponse(answer=answer.text, sources=sources)
+            return ChatResponse(answer=text, sources=sources)
 
     def retrieve(
         self,
@@ -187,19 +210,23 @@ class CompanyChatService:
         context: list[Document],
         provider: str | None,
         search_query: str | None = None,
+        advice: bool = False,
     ) -> Answer:
-        """답변 단계: 그래프 보강, 시스템 프롬프트 조립, provider 호출. local이면 입력 토큰 수도 채운다."""
+        """답변 단계: 그래프 보강, 시스템 프롬프트 조립, provider 호출. local이면 입력 토큰 수도 채운다.
+        advice이면 투자 권유를 하지 말라는 규칙을 더한다(가드레일)."""
         llm = _normalize_provider(provider)
-        system_prompt = SYSTEM_PROMPT_TEMPLATE.format(
-            context=_build_context_text(context),
-            graph=self._build_graph_text(corp_code, search_query or question, llm, context),
-        )
+        context_text = _build_context_text(context)
+        graph_text = self._build_graph_text(corp_code, search_query or question, llm, context)
+        system_prompt = SYSTEM_PROMPT_TEMPLATE.format(context=context_text, graph=graph_text)
+        if advice:
+            system_prompt += "\n" + ADVICE_RULE
+        evidence = (context_text, graph_text)
         with flow.step("llm_call", flow.PROVIDER_NODES[llm], "답변 생성") as s:
             if llm == "local":
                 reply = self._ollama.chat(system_prompt, question)
                 s.done({"입력 토큰": reply.prompt_eval_count})
-                return Answer(text=reply.content, prompt_tokens=reply.prompt_eval_count)
-            return Answer(text=self._complete(llm, system_prompt, question), prompt_tokens=None)
+                return Answer(text=reply.content, prompt_tokens=reply.prompt_eval_count, evidence=evidence)
+            return Answer(text=self._complete(llm, system_prompt, question), prompt_tokens=None, evidence=evidence)
 
     def rewrite_query(self, question: str, history: list[ChatTurnDto], llm: str) -> str:
         history_text = "\n".join(
@@ -337,8 +364,10 @@ def _format_graph_expansion_rows(rows: list[GraphExpansionRow]) -> str:
 
 
 def _build_context_text(context: list[Document]) -> str:
+    """모델에게 줄 청크 문맥. 청크 본문은 바깥 자료라 지시문으로 보이는 문장을 뺀다(가드레일)."""
     return "".join(
         f"[{i}] (출처: {d.metadata.get('corp_name')} {d.metadata.get('report_nm')} > "
-        f"{d.metadata.get('section_title')}) {d.text}\n\n"
+        f"{d.metadata.get('section_title')}) "
+        f"{sanitize_for_model(d.text, source=str(d.metadata.get('report_nm') or d.metadata.get('doc_type') or '청크'))}\n\n"
         for i, d in enumerate(context, start=1)
     )

@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     # 외부 MCP 서버(opendart-mcp, pykrx-mcp) 도구. 2026-11-27 켜기 판단 평가를 통과해 기본으로 켠다.
     agent_external_mcp: bool = True
     agent_external_mcp_timeout_seconds: int = 30
+    # 가드레일(질문 검사, 답변 검사). 바깥 자료 속 지시문 정리는 늘 켜져 있다.
+    guardrails_enabled: bool = True
     krx_id: str = Field(default="", repr=False)
     krx_pw: str = Field(default="", repr=False)
 

@@ -70,3 +70,45 @@ def finish_answer(
     if notes:
         text = text.rstrip() + "\n\n" + "\n\n".join(notes)
     return GuardedAnswer(text, flagged, need_advice_note, redacted)
+
+
+# ---------- 흐름 패널에 보이는 단계로 감싼 진입점 ----------
+from app import flow  # noqa: E402 - 위 순수 함수들은 flow 없이도 쓸 수 있게 아래에 둔다
+from app.guardrails.content import sanitize_untrusted  # noqa: E402
+
+_VERDICT_LABEL = {"ok": "통과", "blocked": "막음", "advice": "투자 권유 요청"}
+
+
+def guarded_input(question: str, enabled: bool = True) -> InputVerdict:
+    if not enabled:
+        return InputVerdict("ok")
+    with flow.step("guard_input", "guard", "가드레일 · 질문 검사") as s:
+        verdict = check_input(question)
+        s.done({"판정": _VERDICT_LABEL[verdict.kind], "걸린 문구": ", ".join(verdict.matched) or "-"})
+    return verdict
+
+
+def sanitize_for_model(text: str, frm: str | None = None, source: str = "자료") -> str:
+    """바깥 자료를 모델에 넘기기 전에 지시문을 뺀다. 뺀 것이 있을 때만 흐름 단계로 남긴다."""
+    cleaned, removed = sanitize_untrusted(text)
+    if removed:
+        event_id = flow.emit("start", "guard_content", "guard", "가드레일 · 자료 속 지시문 제거", frm=frm,
+                             detail={"자료": source})
+        flow.emit("end", "guard_content", "guard", "가드레일 · 자료 속 지시문 제거", frm=frm, id=event_id,
+                  detail={"자료": source, "뺀 문장": removed})
+    return cleaned
+
+
+def guarded_output(
+    answer: str, *, question: str, evidence: list[str], advice: bool, secrets: Sequence[str], enabled: bool = True
+) -> str:
+    if not enabled:
+        return answer
+    with flow.step("guard_output", "guard", "가드레일 · 답변 검사") as s:
+        result = finish_answer(answer, question=question, evidence=evidence, advice=advice, secrets=secrets)
+        s.done({
+            "확인 필요 숫자": ", ".join(result.flagged) or "없음",
+            "투자 안내": "붙임" if result.advice_note else "-",
+            "키 가림": "있음" if result.redacted else "-",
+        })
+    return result.text
