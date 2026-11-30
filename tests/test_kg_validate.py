@@ -1,0 +1,51 @@
+from app.kg.extract import AffiliateRow, InvestmentRow
+from app.kg.validate import Dropped, validate_affiliates, validate_investments
+from kg_samples import INVEST
+
+
+def test_row_matching_source_is_kept():
+    kept, dropped = validate_investments([InvestmentRow(name="에프앤에프차이나", ratio=100, book_value=4682)], INVEST)
+    assert len(kept) == 1 and dropped == []
+
+
+def test_invented_name_is_dropped():
+    _, dropped = validate_investments([InvestmentRow(name="없는회사", ratio=10)], INVEST)
+    assert dropped == [Dropped("investment", "없는회사", "원문에 없는 이름")]
+
+
+def test_partial_cell_name_is_dropped():
+    _, dropped = validate_investments([InvestmentRow(name="에프앤에프", ratio=100)], INVEST)
+    assert dropped[0].reason == "원문에 없는 이름"
+
+
+def test_number_not_in_that_row_is_dropped():
+    # 2,888은 원문에 있지만 FNF HONGKONG 행의 값이다
+    _, dropped = validate_investments([InvestmentRow(name="에프앤에프차이나", book_value=2888)], INVEST)
+    assert dropped[0].reason == "원문에 없는 숫자"
+
+
+def test_number_on_continuation_line_counts():
+    src = INVEST + "삼성전자 | 상장 | - | 경영참여 | 1 | 2 | 3 | 4\n| 8.51 | 503,905\n"
+    kept, _ = validate_investments([InvestmentRow(name="삼성전자", ratio=8.51, book_value=503905)], src)
+    assert len(kept) == 1
+
+
+def test_ratio_out_of_range_is_dropped():
+    src = INVEST + "이상한회사 | 비상장 | 150\n"
+    _, dropped = validate_investments([InvestmentRow(name="이상한회사", ratio=150)], src)
+    assert dropped[0].reason == "지분율 범위 밖"
+
+
+def test_identical_duplicates_merge_conflicting_duplicates_drop_both():
+    a = InvestmentRow(name="에프앤에프차이나", ratio=100)
+    assert len(validate_investments([a, a], INVEST)[0]) == 1
+    b = InvestmentRow(name="에프앤에프차이나", ratio=100, book_value=4682)  # 둘 다 원문과 맞지만 서로 다르다
+    kept, dropped = validate_investments([a, b], INVEST)
+    assert kept == [] and {d.reason for d in dropped} == {"중복 행"}
+
+
+def test_affiliate_name_must_be_a_cell():
+    src = "상장 | 2 | (주)에프앤에프홀딩스 | 110111-0126783\n"
+    kept, dropped = validate_affiliates([AffiliateRow(name="(주)에프앤에프홀딩스"), AffiliateRow(name="에프앤에프")], src)
+    assert [r.name for r in kept] == ["(주)에프앤에프홀딩스"]
+    assert dropped == [Dropped("affiliate", "에프앤에프", "원문에 없는 이름")]
