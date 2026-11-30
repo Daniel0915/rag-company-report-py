@@ -6,6 +6,8 @@ import re
 from app.watchlist import WATCHLIST
 
 _CORP_MARKERS = re.compile(r"\(주\)|㈜|\(유\)|주식회사")
+# 표 셀에 붙는 주석: "(종목코드: 055550)", "(지배회사 : KB금융지주)", "(주1)", "주2)", "(*5)", "*1"
+_NOTES = re.compile(r"\((?:종목코드|지배회사)[^)]*\)|\(주\d+\)|주\d+\)|\(\s*\*\d*\s*\)|\*\d*")
 _NOISE = re.compile(r"[\s.,]")
 _GROUP_SUFFIX = re.compile(r"(계열|그룹)$")
 
@@ -25,8 +27,13 @@ WATCHLIST_ALIASES: dict[str, list[str]] = {
 }
 
 
+def clean_name(name: str) -> str:
+    """표 셀의 주석을 뗀 표시용 이름."""
+    return _NOTES.sub("", name).strip()
+
+
 def name_key(name: str) -> str:
-    return _NOISE.sub("", _CORP_MARKERS.sub("", name)).lower()
+    return _NOISE.sub("", _CORP_MARKERS.sub("", clean_name(name))).lower()
 
 
 def group_key(name: str) -> str:

@@ -145,3 +145,10 @@ def test_truncated_response_raises():
     fake = FakeOpenAI([_finished('{"rows": [', "length")])
     with pytest.raises(RuntimeError, match="잘렸습니다"):
         _client(fake).complete_json("sys", "user")
+
+
+def test_complete_json_turns_off_reasoning():
+    # 추론 모델은 출력 상한을 추론에 다 써서 JSON이 비어 잘린다
+    fake = FakeOpenAI([_completion("{}")])
+    _client(fake).complete_json("sys", "user")
+    assert fake.requests[0]["extra_body"] == {"thinking": {"type": "disabled"}}

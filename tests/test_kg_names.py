@@ -31,3 +31,20 @@ def test_group_key_ignores_group_suffix():
 
 def test_financial_holding_full_names_resolve():
     assert watchlist_corp_code("㈜신한금융지주회사") == "00382199"
+
+
+def test_cell_notes_are_not_part_of_the_name():
+    from app.kg.names import clean_name
+
+    assert name_key("LS메탈㈜(*5)") == name_key("LS메탈㈜") == name_key("LS메탈㈜*1")
+    assert clean_name("㈜신한금융지주회사(종목코드: 055550) 주2)") == "㈜신한금융지주회사"
+    assert clean_name("LS메탈㈜(*5)") == "LS메탈㈜"
+
+
+def test_parenthesized_footnotes_and_parent_prefix_are_notes():
+    from app.kg.names import clean_name
+
+    assert clean_name("한국경제신문 (주1)(주4)") == "한국경제신문"
+    assert clean_name("핀크(주3)") == "핀크"
+    assert clean_name("(지배회사 : KB금융지주) KB국민은행") == "KB국민은행"
+    assert name_key("(주)삼성전자") == "삼성전자"  # 회사 표시 (주)는 주석이 아니다

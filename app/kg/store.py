@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from neo4j import Driver, ManagedTransaction
 
 from app.kg.extract import GroupExtraction, InvestmentExtraction
-from app.kg.names import group_key, name_key, watchlist_corp_code
+from app.kg.names import clean_name, group_key, name_key, watchlist_corp_code
 from app.watchlist import BY_CORP_CODE, WATCHLIST, WatchedCompany
 
 _WATCHLIST_CODES = [c.corp_code for c in WATCHLIST]
@@ -90,7 +90,7 @@ class WriteStats:
 def _node_row(owner: WatchedCompany, name: str, **extra) -> dict:
     key = name_key(name)
     code = owner.corp_code if key == name_key(owner.name) else watchlist_corp_code(name)
-    official = BY_CORP_CODE[code].name if code in BY_CORP_CODE else (owner.name if code == owner.corp_code else name)
+    official = BY_CORP_CODE[code].name if code in BY_CORP_CODE else (owner.name if code == owner.corp_code else clean_name(name))
     return {"corp_code": code, "name": official, "name_key": key, "reg_no": None, **extra}
 
 

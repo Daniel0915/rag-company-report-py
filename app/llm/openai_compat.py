@@ -32,6 +32,7 @@ class OpenAICompatClient:
         tool_choice: str | None = None,
         response_format: dict | None = None,
         temperature: float | None = None,
+        extra_body: dict | None = None,
     ) -> ChatCompletion:
         """chat.completions 한 번. 사용량을 기록한다."""
         if not self._has_key:
@@ -41,6 +42,8 @@ class OpenAICompatClient:
             kwargs["response_format"] = response_format
         if temperature is not None:
             kwargs["temperature"] = temperature
+        if extra_body is not None:
+            kwargs["extra_body"] = extra_body
         if tools:
             kwargs["tools"] = tools
             if tool_choice:
@@ -66,9 +69,13 @@ class OpenAICompatClient:
         return (self.complete(messages).choices[0].message.content or "").strip()
 
     def complete_json(self, system_prompt: str, user_prompt: str) -> str:
-        """JSON 객체 하나를 돌려받는다. 출력 상한에서 잘린 응답은 깨진 JSON이므로 예외로 알린다."""
+        """JSON 객체 하나를 돌려받는다. 출력 상한에서 잘린 응답은 깨진 JSON이므로 예외로 알린다.
+        추론을 끈다: 켜 두면 표가 길 때 출력 상한을 추론에 다 써서 JSON이 비어 잘린다."""
         messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
-        choice = self.complete(messages, response_format={"type": "json_object"}, temperature=0).choices[0]
+        choice = self.complete(
+            messages, response_format={"type": "json_object"}, temperature=0,
+            extra_body={"thinking": {"type": "disabled"}},
+        ).choices[0]
         if choice.finish_reason == "length":
             raise RuntimeError("응답이 출력 상한에서 잘렸습니다")
         return choice.message.content or ""
