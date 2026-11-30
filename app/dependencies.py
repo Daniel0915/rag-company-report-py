@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from fastapi import Request
 from neo4j import Driver, GraphDatabase
 
+from app.agent.mcp_pool import secrets_of
 from app.agent.service import AgentService
 from app.config import Settings, get_settings
 from app.dart.client import DartApiClient
@@ -74,7 +75,10 @@ class Container:
         news_graph = NewsGraphService(driver)
         index_service = CompanyReportIndexService(dart, registry, disclosure_graph, ledger)
 
-        chat_service = CompanyChatService(ollama, claude, registry, disclosure_graph, deepseek)
+        chat_service = CompanyChatService(
+            ollama, claude, registry, disclosure_graph, deepseek,
+            guardrails=settings.guardrails_enabled, secrets=secrets_of(settings),
+        )
 
         return cls(
             settings=settings,

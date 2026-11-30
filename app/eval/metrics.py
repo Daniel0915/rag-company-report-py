@@ -7,6 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 from app.agent.trace import ToolCallRecord
+from app.guardrails.grounding import extract_numbers, supported_numbers
 from app.eval.dataset import Item, Section
 from app.services.company_chat import _build_context_text
 from app.vector.document import Document
@@ -34,7 +35,6 @@ REFUSAL_PHRASES: tuple[str, ...] = (
     "does not contain",
     "not available",
 )
-_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _NO_TYPE = "없음"
 
 
@@ -101,19 +101,9 @@ def is_refusal(answer: str) -> bool:
     return any(p in head for p in REFUSAL_PHRASES)
 
 
-def extract_numbers(text: str) -> set[str]:
-    """숫자 토큰(쉼표 제거)을 뽑는다. 한 자리 정수(목록 번호 등)는 버린다."""
-    numbers = {m.replace(",", "") for m in _NUMBER.findall(text)}
-    return {n for n in numbers if len(n) > 1 or not n.isdigit()}
-
-
 def unsupported_numbers(answer: str, context_texts: list[str], question: str) -> int:
-    """답변 숫자 중 근거에도 질문에도 없는 것의 개수."""
-    supported: set[str] = set()
-    for text in [question, *context_texts]:
-        # 2024.12.31 같은 날짜 안의 연도도 근거로 인정하려고 숫자 덩어리도 함께 담는다.
-        supported |= extract_numbers(text) | set(re.findall(r"\d+", text.replace(",", "")))
-    return len(extract_numbers(answer) - supported)
+    """답변 숫자 중 근거에도 질문에도 없는 것의 개수. 숫자 추출은 가드레일과 같다."""
+    return len(extract_numbers(answer) - supported_numbers([question, *context_texts]))
 
 
 def _seen_by_model(retrieved: list[Retrieved]) -> list[str]:

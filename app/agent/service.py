@@ -7,6 +7,7 @@ from datetime import date
 
 from app import flow
 from app.agent.claude_agent import run_claude_agent
+from app.guardrails.guard import BLOCK_MESSAGE, check_input, guarded_input, guarded_output
 from app.agent.context import open_tool_context
 from app.agent.executor import ToolExecutor
 from app.agent.external_mcp import build_external_tools, external_scope
@@ -39,12 +40,13 @@ class AgentService:
         self._chat = chat
         self._ollama_agent = ollama_agent
 
-    def run(self, question: str, corp_code: str, provider: str | None) -> AgentResult:
+    def run(self, question: str, corp_code: str, provider: str | None, advice: bool = False) -> AgentResult:
         company = find(corp_code)
         scope = external_scope(corp_code) if self._settings.agent_external_mcp else None
         krx_auth = scope is not None and self._settings.krx_auth_configured
         system_prompt = build_agent_system_prompt(
-            company.name if company else corp_code, corp_code, date.today(), external=scope is not None, krx_auth=krx_auth
+            company.name if company else corp_code, corp_code, date.today(), external=scope is not None, krx_auth=krx_auth,
+            advice=advice,
         )
         llm = _normalize_provider(provider)
         if llm == "claude":
@@ -80,12 +82,24 @@ class AgentService:
         if not corp_code or not corp_code.strip():
             raise ValueError("corpCode는 필수입니다")
         llm = _normalize_provider(provider)
+        enabled = getattr(self._settings, "guardrails_enabled", True)
         with flow.step("service", "agentsvc", "에이전트 경로", frm="router", detail={"provider": llm}) as s:
+            verdict = guarded_input(question, enabled, history)
+            if verdict.kind == "blocked":
+                return ChatResponse(answer=BLOCK_MESSAGE, sources=[], toolCalls=[])
+            advice = verdict.kind == "advice"
             agent_question = self._chat.rewrite_query(question, history, llm) if history else question
-            result = self.run(agent_question, corp_code, provider)
+            # 다시 쓴 질문이 에이전트의 실제 입력이 된다. 대화 기록을 거쳐 들어온 지시도 여기서 막는다.
+            if enabled and history and check_input(agent_question).kind == "blocked":
+                return ChatResponse(answer=BLOCK_MESSAGE, sources=[], toolCalls=[])
+            result = self.run(agent_question, corp_code, provider, advice=advice)
             s.done({"도구 호출": len(result.records)})
+            answer = guarded_output(
+                result.answer, question=question, evidence=[r.result_text for r in result.records], advice=advice,
+                secrets=secrets_of(self._settings), enabled=enabled,
+            )
         return ChatResponse(
-            answer=result.answer,
+            answer=answer,
             sources=_collect_sources(result.records),
             toolCalls=[
                 ToolCallTrace(

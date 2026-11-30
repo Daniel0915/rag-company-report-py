@@ -203,6 +203,7 @@ function label(id: string | null) {
   overflow: auto;
   --k-client: #191f28;
   --k-app: #3182f6;
+  --k-guard: #c2255c;
   --k-tool: #00a896;
   --k-model: #7c5cff;
   --k-mcp: #f08c00;
@@ -223,7 +224,7 @@ function label(id: string | null) {
 
 .flow-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; margin: var(--space-3) 0 var(--space-2); font-size: 12px; color: var(--color-muted); }
 .flow-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: 0; }
-.k-client { --k: var(--k-client); } .k-app { --k: var(--k-app); } .k-tool { --k: var(--k-tool); }
+.k-client { --k: var(--k-client); } .k-app { --k: var(--k-app); } .k-guard { --k: var(--k-guard); } .k-tool { --k: var(--k-tool); }
 .k-model { --k: var(--k-model); } .k-mcp { --k: var(--k-mcp); } .k-db { --k: var(--k-db); }
 .k-ext { --k: var(--k-ext); } .k-active { --k: var(--k-active); }
 .flow-legend i { background: var(--k); }

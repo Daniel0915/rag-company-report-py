@@ -6,6 +6,7 @@ from pathlib import Path
 
 from app import flow
 from app.agent.tools import ToolResult, ToolSpec
+from app.guardrails.guard import sanitize_for_model
 from app.agent.trace import ToolCallRecord, append_record, append_start
 
 # 모델이 낸 인자 문자열이 JSON으로 해석되지 않을 때 원문을 이 키로 감싸 실행기에 넘긴다.
@@ -94,6 +95,10 @@ class ToolExecutor:
             if self._trace_path is not None:
                 append_start(self._trace_path, len(self.records) + 1, name, arguments if isinstance(arguments, dict) else {})
             result = self._run(name, arguments)
+            # 도구 결과는 바깥 자료다(웹, 뉴스, 외부 MCP). 모델과 기록에 넘기기 전에 지시문을 뺀다(가드레일).
+            cleaned = sanitize_for_model(result.text, frm="executor", source=name)
+            if cleaned != result.text:
+                result = ToolResult(result.ok, cleaned, result.sources)
             s.done({"ok": result.ok, "결과": result.text})  # 자르기는 수집기가 키를 가린 뒤에 한다
         record = ToolCallRecord(
             seq=len(self.records) + 1,

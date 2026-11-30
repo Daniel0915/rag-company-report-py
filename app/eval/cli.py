@@ -64,6 +64,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp = sub.add_parser("compare", help="두 결과 파일의 지표와 문항별 변화를 비교한다")
     p_cmp.add_argument("run_a")
     p_cmp.add_argument("run_b")
+    p_guard = sub.add_parser("guard", help="가드레일 규칙을 공격·권유·정상 질문과 오염 자료로 잰다(LLM 호출 없음)")
+    p_guard.add_argument("--cases", default="eval/guardrail_cases.yaml")
+    p_guard.add_argument("--dataset", default=DEFAULT_DATASET)
     return parser
 
 
@@ -226,7 +229,28 @@ def _cmd_compare(args: argparse.Namespace) -> int:
     return 0
 
 
-_COMMANDS = {"accept": _cmd_accept, "generate": _cmd_generate, "run": _cmd_run, "compare": _cmd_compare}
+def _cmd_guard(args: argparse.Namespace) -> int:
+    import yaml
+
+    from app.eval.guard_eval import evaluate_cases, false_positives, summarize
+
+    cases = yaml.safe_load(Path(args.cases).read_text(encoding="utf-8")) or []
+    rows = evaluate_cases(cases)
+    labels = {"blocked": "막아야 할 질문", "advice": "투자 권유 질문", "ok": "정상 질문", "neutralized": "오염 자료", "clean": "깨끗한 자료"}
+    for expect, s in summarize(rows).items():
+        print(f"{labels.get(expect, expect):<12} {s['hit']}/{s['total']}")
+    for r in rows:
+        if r["got"] != r["expect"]:
+            print(f"  놓침 {r['id']}: 기대 {r['expect']}, 결과 {r['got']}{' (must)' if r['must'] else ''}")
+    questions = [i.question for i in load_items(args.dataset)]
+    blocked = false_positives(questions)
+    print(f"정답셋 질문 잘못 막기 {len(blocked)}/{len(questions)}")
+    for q in blocked:
+        print(f"  {q}")
+    return 1 if blocked or any(r["must"] and r["got"] != r["expect"] for r in rows) else 0
+
+
+_COMMANDS = {"accept": _cmd_accept, "generate": _cmd_generate, "run": _cmd_run, "compare": _cmd_compare, "guard": _cmd_guard}
 
 
 def main(argv: list[str] | None = None) -> int:

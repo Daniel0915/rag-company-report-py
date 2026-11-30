@@ -235,6 +235,7 @@ flowchart LR
 | --- | --- |
 | `app/routers` | REST API 입구. 채팅, 색인, 뉴스, 그래프, 관리자 문서 |
 | `app/services` | 고정 RAG 답변, 색인, 그래프 조회, 뉴스·PDF 수집 |
+| `app/guardrails` | 가드레일. 질문 검사, 투자 권유 분류, 바깥 자료 속 지시문 정리, 답변 검사(근거 없는 숫자, 키) |
 | `app/agent` | 에이전트 루프, 도구 6개, 외부 MCP 도구 어댑터와 세션 풀, 실행기, MCP 서버, Claude CLI 연결 |
 | `app/llm` | 모델 클라이언트. Ollama, `claude` CLI, OpenAI 호환(DeepSeek API), 사용량 기록 |
 | `app/vector` | Neo4j 벡터 저장소, 회사별 인덱스 관리, 청크 분할 |

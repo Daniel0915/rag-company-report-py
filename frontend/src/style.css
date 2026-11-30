@@ -473,14 +473,11 @@ main.page {
   border-top: 1px solid var(--color-divider);
 }
 
-/* 흐름 패널이 있는 메인 화면: 기업 선택 | 채팅 | 요청 흐름 */
+/* 흐름 패널이 있는 메인 화면: (기업 선택 + 채팅) | 요청 흐름 */
 main.page:has(.with-flow) { max-width: 1680px; }
-.layout-grid.with-flow { grid-template-columns: 260px minmax(380px, 1fr) minmax(600px, 1.7fr); }
+.layout-grid.with-flow { grid-template-columns: minmax(380px, 1fr) minmax(600px, 1.65fr); }
+.layout-grid.with-flow > .chat-column { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-content: start; min-width: 0; }
 .layout-grid.with-flow > .flow-panel.wide { grid-column: 1 / -1; grid-row: 1; }
-@media (max-width: 1360px) {
-  .layout-grid.with-flow { grid-template-columns: 280px 1fr; }
-  .layout-grid.with-flow > .flow-panel { grid-column: 1 / -1; }
-}
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
   .layout-grid.with-flow { grid-template-columns: 1fr; }
 }
