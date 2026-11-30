@@ -36,7 +36,7 @@ DART 전자공시와 뉴스를 근거로 답하는 AI 챗봇입니다. **RAG**�
 ![공시 검색 도구가 질문 임베딩과 벡터 검색을 거쳐 사업보고서의 위험 요인을 찾아 답하는 화면](docs/media/demo-rag.gif)
 
 - **저장:** DART 공시(사업·반기·분기보고서, 지분공시)와 네이버 뉴스를 섹션 단위로 나눕니다. 이를 Ollama `bge-m3`로 임베딩해, 기업마다 따로 만든 Neo4j 벡터 인덱스에 넣습니다. 22개 기업, 주간 자동 수집입니다.
-- **그래프:** 회사·공시·제출인·기사·언론사를 같은 Neo4j에 그래프로 저장합니다. 벡터 검색만으로 안 되는 집계·관계 질문은 모델이 읽기 전용 Cypher를 만들어 조회합니다(Text2Cypher). 쓰기 구문은 실행 전에 막습니다.
+- **그래프:** 회사·공시·제출인·기사·언론사를 같은 Neo4j에 그래프로 저장합니다. 사업보고서의 계열회사·타법인출자 표는 DeepSeek로 추출하고 원문과 대조해 기업 간 출자(`OWNS`, 기말 지분율)와 계열(`MEMBER_OF`) 관계로 넣습니다. 벡터 검색만으로 안 되는 집계·관계 질문은 모델이 읽기 전용 Cypher를 만들어 조회합니다(Text2Cypher). 쓰기 구문은 실행 전에 막습니다.
 - **에이전트 안에서도 같은 검색을 씁니다.** `search_disclosures` 도구가 기본 경로와 같은 검색 함수를 부릅니다. 위 화면처럼 모델이 검색어를 바꿔 가며 여러 번 찾을 수 있습니다.
 
 ## Tool Calling: 모델이 도구를 고른다
@@ -50,7 +50,7 @@ DART 전자공시와 뉴스를 근거로 답하는 AI 챗봇입니다. **RAG**�
 | `search_disclosures` | 공시·뉴스 벡터 검색 |
 | `get_financials` | DART 주요 계정(매출, 영업이익 등) |
 | `list_recent_disclosures` | 최근 공시 목록 |
-| `query_ownership_graph` | 지분·관계 그래프 읽기 전용 Cypher |
+| `query_ownership_graph` | 지분·출자·계열 그래프 읽기 전용 Cypher (여러 단계 출자, 순환출자) |
 | `web_search`, `calculate` | 웹 검색(Tavily), 계산기 |
 | `dart_*` 4개 | 최대주주, 배당, 임원, 재무지표 (외부 MCP) |
 | `krx_*` 3개 | 일별 주가, 시가총액, PER·PBR (외부 MCP, 시가총액·PER은 KRX 계정 필요) |
@@ -173,6 +173,7 @@ app/
   agent/        에이전트 루프, 도구, 실행기, MCP 서버·클라이언트
   guardrails/   Guardrails: 질문 검사, 자료 정리, 답변 검사
   services/     기본 RAG 답변, 색인, 그래프 조회, 뉴스·PDF 수집
+  kg/           사업보고서 표에서 기업 관계 추출·검증·저장·채점
   vector/       Neo4j 벡터 저장소
   eval/         정답셋, 실행, 채점, 비교, Guardrails 측정
   flow.py       요청 흐름 이벤트

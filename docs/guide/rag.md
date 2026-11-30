@@ -15,6 +15,7 @@ flowchart LR
     emb --> vec[("기업별 Neo4j<br/>벡터 인덱스")]
     dart -->|"공시 목록 메타데이터"| g[("Neo4j 그래프<br/>Company · Report · Filer")]
     news -->|"기사 메타데이터"| g2[("Neo4j 그래프<br/>Article · Media")]
+    dart -->|"사업보고서 계열회사·타법인출자 표<br/>DeepSeek 추출 + 원문 대조"| g3[("Neo4j 그래프<br/>OWNS · MEMBER_OF")]
 ```
 
 | 항목 | 내용 |
@@ -22,7 +23,7 @@ flowchart LR
 | 기업 | 색인 대상은 워치리스트의 22개 기업입니다. [`app/watchlist.py`](../../app/watchlist.py) |
 | 인덱스 | 기업마다 `company-report-index-{corp_code}`를 씁니다. 뉴스는 `doc_type=NEWS`로 구분합니다 |
 | 중복 방지 | 이미 처리한 공시 접수번호와 기사 URL은 건너뜁니다 |
-| 그래프 생성 | 색인할 때 DART 공시 목록과 기사 메타데이터만으로 관계를 만듭니다 |
+| 그래프 생성 | 색인할 때 DART 공시 목록과 기사 메타데이터로 관계를 만듭니다. 기업 간 출자·계열 관계는 따로 `extract-graph` 명령으로 사업보고서 표에서 뽑습니다(아래 "기업 관계 추출") |
 
 ## 그래프 스키마
 
@@ -33,6 +34,8 @@ flowchart LR
     Media(("Media<br/>언론사")) -->|"PUBLISHED<br/>기사 발행"| Article(("Article<br/>기사"))
     Article -->|"ABOUT<br/>관련 기업"| Company
     Article -->|"HAS_CHUNK"| Chunk[["뉴스 청크<br/>벡터"]]
+    Company -->|"OWNS<br/>기말 지분율"| Company2(("Company<br/>출자 대상"))
+    Company -->|"MEMBER_OF<br/>계열 소속"| Group(("BusinessGroup<br/>기업집단"))
 ```
 
 | 노드 | 키 | 생성 시점 |
@@ -42,8 +45,36 @@ flowchart LR
 | `Filer` | `name` | 지분공시(D)의 제출인이 대상 기업과 다를 때 생성합니다 |
 | `Article` | `url` | 뉴스를 색인할 때 생성합니다. [`news_graph.py`](../../app/services/news_graph.py) |
 | `Media` | `name` | 기사에 언론사 정보가 있을 때 생성합니다 |
+| `Company` (워치리스트 밖) | `name_key` | 출자 대상이나 계열회사로 나온 회사입니다. `corp_code`가 없습니다 |
+| `BusinessGroup` | `name_key` | 계열회사 요약표의 기업집단 이름입니다. "LG"와 "LG계열"은 같은 키입니다 |
+
+| 관계 | 속성 | 뜻 |
+| --- | --- | --- |
+| `OWNS` | `ratio`, `shares`, `book_value`, `purpose`, `as_of`, `rcept_no` | 타법인출자 현황(상세)의 **기말** 지분율(%)·수량·장부가액(백만원). 출자한 회사 → 출자받은 회사 |
+| `MEMBER_OF` | `listed`, `as_of`, `rcept_nos` | 계열회사 현황(상세)의 소속. 여러 보고서가 같은 회사를 나열하면 관계 하나에 출처를 모읍니다 |
 
 공시 청크에서 `Report`를 찾을 때는 청크에 저장한 `rcept_no`를 씁니다. Text2Cypher 프롬프트에 이 그래프 스키마를 넣습니다.
+
+## 기업 관계 추출
+
+공시 본문에서 LLM으로 기업 간 관계를 뽑는 단계입니다. 대상은 기업마다 최신 사업보고서 1건의 세 섹션입니다.
+
+```mermaid
+flowchart LR
+    r["최신 사업보고서<br/>원문 없으면 직전 건"] --> s["세 섹션 고르기<br/>계열회사 등에 관한 사항 · 계열회사 현황(상세) · 타법인출자 현황(상세)"]
+    s --> sp["표 나누기<br/>조각마다 머리글 반복 · 4,000토큰 · 100행"]
+    sp --> llm["DeepSeek JSON 추출<br/>추론 끔 · temperature 0"]
+    llm --> v["원문 대조<br/>이름 = 원문 셀 · 숫자 ∈ 그 행"]
+    v --> w[("Neo4j<br/>기업 단위로 교체")]
+```
+
+| 단계 | 규칙 |
+| --- | --- |
+| 실행 | `python -m app.ingest extract-graph [--corp CORP_CODE] [--dry-run]`. 주간 수집과는 따로 손으로 돌립니다 |
+| 이름 맞추기 | `(주)`, `㈜`, `주식회사`, 공백, 셀 주석(`(주1)`, `(*5)`, `(종목코드 …)`)을 뗀 `name_key`로 같은 회사를 묶습니다. 워치리스트 기업은 별칭표로 기존 노드에 붙습니다 |
+| 버리는 행 | 원문 셀에 없는 이름, 그 행에 없는 숫자, 0~100 밖 지분율, 서로 다른 중복 출자 행, 기말에 보유하지 않는 출자 행. 버린 수와 이유는 실행 결과 JSON에 남습니다 |
+| 다시 실행 | 같은 기업의 이전 `OWNS`를 지우고, `MEMBER_OF`에서는 그 기업 보고서의 출처만 뺍니다. 관계가 없어진 워치리스트 밖 회사는 지웁니다 |
+| 채점 | `python -m app.eval kg-score`. `eval/kg_gold.yaml`의 워치리스트 기업 간 출자 10개, 같은 기업집단 쌍 15개와 비교합니다 |
 
 ## 질문에 맞는 근거 검색
 
@@ -72,6 +103,7 @@ flowchart TD
 | Cypher 실행 | 정규식으로 쓰기 구문을 걸러낸 뒤 읽기 전용 세션에서 실행합니다 |
 | VectorCypher | 그래프 조회가 실패하거나 결과가 없으면, 검색된 청크의 `rcept_no`와 `article_url`에 연결된 관계를 고정 쿼리로 조회합니다 |
 | 에이전트 검색 | `search_disclosures`는 같은 벡터 검색 함수를 씁니다. 모델은 검색어를 바꿔 다시 검색할 수 있습니다 |
+| 에이전트 관계 조회 | `query_ownership_graph` 설명에 스키마와 Cypher 예시(여러 단계 출자 `OWNS*1..3`, 순환출자, 역방향 보유, 같은 기업집단)를 넣었습니다. 지분율은 기준일(`as_of`)·출처(`rcept_no`)와 함께 답하게 합니다. 그래프는 최신 사업보고서 1건의 기말 값만 담으므로, 과거 연도·특정 보고서나 기초·기말 변동을 묻는 질문은 `search_disclosures`로 원문을 찾게 합니다 |
 | Guardrails | 청크와 그래프 조회 결과에서 지시문으로 보이는 부분을 걷어낸 뒤 모델에 넘깁니다 |
 
 ## 코드 위치
@@ -82,10 +114,12 @@ flowchart TD
 | 뉴스 수집·색인 | [`app/services/news_ingest.py`](../../app/services/news_ingest.py) |
 | 벡터 저장·검색 | [`app/vector/neo4j_store.py`](../../app/vector/neo4j_store.py) |
 | 질문 다시 쓰기, 검색, Text2Cypher, 답변 | [`app/services/company_chat.py`](../../app/services/company_chat.py) |
+| 기업 관계 추출·검증·저장·채점 | [`app/kg/`](../../app/kg/) |
 
 ## 참고 자료
 
 - [graphrag-tools-retriever](https://github.com/gongwon-nayeon/graphrag-tools-retriever) · 뉴스 그래프 스키마와 검색 도구를 묶는 구조를 참고했습니다
 - [Neo4j 벡터 인덱스](https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/vector-indexes/) · 기업별 벡터 인덱스와 필터 검색의 기준입니다
 - [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) · 임베딩 모델(1024차원)입니다
+- [Neo4j GraphRAG for Python: Knowledge Graph Builder](https://neo4j.com/docs/neo4j-graphrag-python/current/user_guide_kg_builder.html) · 스키마를 고정해 LLM으로 그래프를 뽑는 방식의 기준입니다
 - [Open DART API 가이드](https://opendart.fss.or.kr/guide/main.do) · 공시 검색, 원문 파일, 재무 조회 API입니다

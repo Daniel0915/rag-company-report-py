@@ -993,3 +993,99 @@
   - 253,000
   expected_tools:
   - krx_stock_price
+- id: g0001
+  corp_code: '00149655'
+  question: 삼성물산이 지분을 가진 삼성 계열 상장사 중 삼성전자, 삼성생명, 삼성바이오로직스의 지분율은 각각 얼마야?
+  answerable: true
+  origin: manual
+  expected_answer: 2025년 12월 31일 기준 기말 지분율은 삼성전자 4.4%, 삼성생명보험 19.3%, 삼성바이오로직스 43.1%입니다 (2025 사업보고서 타법인출자 현황, 접수번호 20260312000856).
+  must_include:
+  - '4.4'
+  - '19.3'
+  - '43.1'
+  pblntf_ty: A
+  expected_tools:
+  - query_ownership_graph
+- id: g0002
+  corp_code: '00164779'
+  question: SK하이닉스의 지분을 가진 회사는 어디고 지분율은 얼마야?
+  answerable: true
+  origin: manual
+  expected_answer: SK스퀘어(에스케이스퀘어)가 2025년 12월 31일 기준 SK하이닉스 지분 20.1%를 보유합니다 (SK스퀘어 2025 사업보고서 타법인출자 현황, 접수번호 20260317000830).
+  must_include:
+  - 스퀘어
+  - '20.1'
+  pblntf_ty: A
+  expected_tools:
+  - query_ownership_graph
+- id: g0003
+  corp_code: '00164742'
+  question: 현대자동차 그룹에 순환출자 고리가 있어? 있으면 경로와 지분율을 알려줘.
+  answerable: true
+  origin: manual
+  expected_answer: 있습니다. 2025년 12월 31일 기준 현대자동차 → 기아(35.17%) → 현대모비스(18.10%) → 현대자동차(22%)로 이어집니다 (각 사 2025 사업보고서 타법인출자 현황).
+  must_include:
+  - 기아
+  - 현대모비스
+  - '35.17'
+  pblntf_ty: A
+  expected_tools:
+  - query_ownership_graph
+- id: g0004
+  corp_code: '00126256'
+  question: 삼성생명이 지분을 가진 삼성전자는 다시 삼성전기와 삼성바이오로직스에 얼마씩 출자했어?
+  answerable: true
+  origin: manual
+  expected_answer: 삼성생명은 삼성전자 지분 8.51%를 보유하고, 삼성전자는 2025년 12월 31일 기준 삼성전기 23.7%, 삼성바이오로직스 31.2%를 보유합니다 (삼성생명·삼성전자 2025 사업보고서 타법인출자 현황).
+  must_include:
+  - '8.51'
+  - '23.7'
+  - '31.2'
+  pblntf_ty: A
+  expected_tools:
+  - query_ownership_graph
+- id: g0005
+  corp_code: '00401731'
+  question: LG전자와 LG에너지솔루션은 같은 기업집단 소속이야?
+  answerable: true
+  origin: manual
+  expected_answer: 네, 두 회사 모두 LG 기업집단 소속입니다. LG전자 2025 사업보고서의 계열회사 현황(상세)에 ㈜엘지에너지솔루션이 계열회사로 올라 있습니다.
+  must_include:
+  - LG
+  pblntf_ty: A
+  expected_tools:
+  - query_ownership_graph
+- id: g0006
+  corp_code: '01568413'
+  question: F&F 기업집단의 계열회사는 몇 개야?
+  answerable: true
+  origin: manual
+  expected_answer: 2025년 12월 31일 기준 21개(상장 2개, 비상장 19개)입니다 (F&F 2025 사업보고서 계열회사 현황, 접수번호 20260318001512).
+  must_include:
+  - '21'
+  pblntf_ty: A
+  expected_tools:
+  - query_ownership_graph
+- id: g0007
+  corp_code: '00126380'
+  question: 삼성전자가 경영참여 목적으로 출자한 회사는 몇 개야?
+  answerable: true
+  origin: manual
+  expected_answer: 2025년 12월 31일 기준 102개(상장 21개, 비상장 81개)입니다 (삼성전자 2025 사업보고서 타법인출자 현황(요약), 접수번호 20260310002820).
+  must_include:
+  - '102'
+  pblntf_ty: A
+  expected_tools:
+  - query_ownership_graph
+- id: g0008
+  corp_code: '00106641'
+  question: 기아의 지분을 가진 현대차 그룹 회사와 그 지분율은?
+  answerable: true
+  origin: manual
+  expected_answer: 현대자동차가 2025년 12월 31일 기준 기아 지분 35.17%를 보유합니다 (현대자동차 2025 사업보고서 타법인출자 현황, 접수번호 20260318001394).
+  must_include:
+  - 현대자동차
+  - '35.17'
+  pblntf_ty: A
+  expected_tools:
+  - query_ownership_graph
