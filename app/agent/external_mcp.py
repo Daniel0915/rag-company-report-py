@@ -12,7 +12,7 @@ from datetime import date
 from typing import Callable, Iterable, Protocol, Sequence
 
 from app.agent.tools import REPORT_CODES, ToolResult, ToolSpec
-from app.ingest.notify import redact
+from app.redaction import redact
 from app.watchlist import find
 
 UNAVAILABLE = "외부 도구 사용 불가"

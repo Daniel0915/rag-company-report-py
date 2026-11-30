@@ -14,7 +14,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Callable, Iterator, Literal, Mapping, Sequence
 
-from app.ingest.notify import redact
+from app.redaction import redact
 
 logger = logging.getLogger(__name__)
 

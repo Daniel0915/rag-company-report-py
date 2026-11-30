@@ -3,23 +3,17 @@
 from __future__ import annotations
 
 import logging
-import re
 import subprocess
 from pathlib import Path
 
 from app.ingest.runner import RunSummary
+from app.redaction import redact  # noqa: F401 - 이 모듈 사용처가 여기서 가져간다
 
 logger = logging.getLogger(__name__)
 
-_DART_KEY = re.compile(r"crtfc_key=[^&\s\"']+")
 MAX_ALERT_LINES = 15
 MAX_LINE_CHARS = 200
 MAX_BODY_CHARS = 2000
-
-
-def redact(text: str) -> str:
-    """DART API 키(`crtfc_key=...`)를 `***`로 가린다. 로그와 알림에 키가 남지 않게 한다."""
-    return _DART_KEY.sub("crtfc_key=***", text)
 
 
 class RedactingFormatter(logging.Formatter):
