@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _YEAR = re.compile(r"(19|20)\d\d")
+_GROUPED_OR_PLAIN = re.compile(r"\d{1,3}(?:,\d{3})+(?![\d,])(?:\.\d+)?|\d+(?:\.\d+)?")
 MAX_FLAGGED = 5
 
 
@@ -19,17 +21,21 @@ def supported_numbers(texts: list[str]) -> set[str]:
     for text in texts:
         # 2024.12.31 같은 날짜 안의 연도도 근거로 인정하려고 숫자 덩어리도 함께 담는다.
         supported |= extract_numbers(text) | set(re.findall(r"\d+", text.replace(",", "")))
-        # JSON 배열(188100,189300)은 쉼표 뒤에 공백이 없어 위 규칙으로는 한 덩어리가 된다. 쉼표로도 나눠 담는다.
-        supported |= set(re.findall(r"\d+(?:\.\d+)?", text))
+        # JSON 배열(188100,189300)은 쉼표 뒤에 공백이 없어 위 규칙으로는 한 덩어리가 된다. 천 단위 쉼표(1,234,567)는
+        # 묶어 두고, 그 밖의 쉼표에서만 나눠 담는다. 그래야 1,234,567이 234나 567의 근거가 되지 않는다.
+        supported |= {t.replace(",", "") for t in _GROUPED_OR_PLAIN.findall(text)}
     return supported
 
 
 def _rounds_to(n: str, supported: set[str]) -> bool:
     """답의 소수(8.36)가 근거의 더 긴 소수(8.3586…)를 반올림한 값이면 근거가 있다고 본다."""
     places = len(n.split(".")[1])
-    target = float(n)
+    target = Decimal(n)
+    step = Decimal(1).scaleb(-places)
     return any(
-        "." in s and len(s.split(".")[1]) > places and round(float(s), places) == target for s in supported
+        "." in s and len(s.split(".")[1]) > places
+        and Decimal(s).quantize(step, rounding=ROUND_HALF_UP) == target
+        for s in supported
     )
 
 

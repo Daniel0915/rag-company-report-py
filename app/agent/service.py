@@ -7,7 +7,7 @@ from datetime import date
 
 from app import flow
 from app.agent.claude_agent import run_claude_agent
-from app.guardrails.guard import BLOCK_MESSAGE, guarded_input, guarded_output
+from app.guardrails.guard import BLOCK_MESSAGE, check_input, guarded_input, guarded_output
 from app.agent.context import open_tool_context
 from app.agent.executor import ToolExecutor
 from app.agent.external_mcp import build_external_tools, external_scope
@@ -84,11 +84,14 @@ class AgentService:
         llm = _normalize_provider(provider)
         enabled = getattr(self._settings, "guardrails_enabled", True)
         with flow.step("service", "agentsvc", "에이전트 경로", frm="router", detail={"provider": llm}) as s:
-            verdict = guarded_input(question, enabled)
+            verdict = guarded_input(question, enabled, history)
             if verdict.kind == "blocked":
                 return ChatResponse(answer=BLOCK_MESSAGE, sources=[], toolCalls=[])
             advice = verdict.kind == "advice"
             agent_question = self._chat.rewrite_query(question, history, llm) if history else question
+            # 다시 쓴 질문이 에이전트의 실제 입력이 된다. 대화 기록을 거쳐 들어온 지시도 여기서 막는다.
+            if enabled and history and check_input(agent_question).kind == "blocked":
+                return ChatResponse(answer=BLOCK_MESSAGE, sources=[], toolCalls=[])
             result = self.run(agent_question, corp_code, provider, advice=advice)
             s.done({"도구 호출": len(result.records)})
             answer = guarded_output(

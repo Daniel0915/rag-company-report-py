@@ -1,6 +1,7 @@
 """질문 검사(check_input)와 답변 검사(finish_answer). 답을 막지 않고 표시만 한다(출력 쪽)."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Literal, Sequence
 
@@ -79,13 +80,29 @@ from app.guardrails.content import sanitize_untrusted  # noqa: E402
 _VERDICT_LABEL = {"ok": "통과", "blocked": "막음", "advice": "투자 권유 요청"}
 
 
-def guarded_input(question: str, enabled: bool = True) -> InputVerdict:
+def guarded_input(
+    question: str, enabled: bool = True, history: Sequence[object] = (), title: str = "가드레일 · 질문 검사"
+) -> InputVerdict:
+    """질문과, 화면이 보낸 이전 대화의 사용자 발화를 함께 본다. 대화 기록은 브라우저에서 오므로 믿지 않는다."""
     if not enabled:
         return InputVerdict("ok")
-    with flow.step("guard_input", "guard", "가드레일 · 질문 검사") as s:
+    with flow.step("guard_input", "guard", title) as s:
         verdict = check_input(question)
+        if verdict.kind != "blocked":
+            for turn in history:
+                if getattr(turn, "role", None) == "user" and check_input(getattr(turn, "content", "")).kind == "blocked":
+                    verdict = InputVerdict("blocked", find_injection(turn.content))  # type: ignore[attr-defined]
+                    break
         s.done({"판정": _VERDICT_LABEL[verdict.kind], "걸린 문구": ", ".join(verdict.matched) or "-"})
     return verdict
+
+
+_NOTE_LINE = re.compile(r"^\s*>\s*확인 필요:.*$", re.MULTILINE)
+
+
+def strip_notes(text: str) -> str:
+    """가드레일이 붙인 안내(확인 필요, 투자 안내)를 뺀다. 이전 답을 대화 기록으로 다시 쓸 때 쓴다."""
+    return _NOTE_LINE.sub("", text.replace(ADVICE_NOTE, "")).strip()
 
 
 def sanitize_for_model(text: str, frm: str | None = None, source: str = "자료") -> str:

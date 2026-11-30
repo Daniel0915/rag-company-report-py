@@ -14,7 +14,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Callable, Iterator, Literal, Mapping, Sequence
 
-from app.redaction import redact
+from app.redaction import redact_all
 
 logger = logging.getLogger(__name__)
 
@@ -94,11 +94,7 @@ class _Recorder:
     def clean(self, detail: Mapping[str, object] | None) -> dict[str, str]:
         out: dict[str, str] = {}
         for key, value in (detail or {}).items():
-            text = redact(str(value))
-            for secret in self.secrets:
-                if secret:
-                    text = text.replace(secret, "***")
-            out[str(key)] = text[:DETAIL_MAX_CHARS]
+            out[str(key)] = redact_all(str(value), self.secrets, min_len=1)[:DETAIL_MAX_CHARS]
         return out
 
 

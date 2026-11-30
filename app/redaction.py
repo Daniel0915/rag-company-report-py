@@ -12,10 +12,14 @@ def redact(text: str) -> str:
     return _DART_KEY.sub("crtfc_key=***", text)
 
 
-def redact_all(text: str, secrets: Iterable[str]) -> str:
-    """crtfc_key 패턴과 주어진 비밀값 문자열을 모두 가린다."""
+MIN_SECRET_LEN = 8  # 짧은 값(예: 짧은 아이디)을 그대로 바꾸면 평범한 글자까지 망가진다
+
+
+def redact_all(text: str, secrets: Iterable[str], min_len: int = MIN_SECRET_LEN) -> str:
+    """crtfc_key 패턴과 주어진 비밀값 문자열을 가린다. min_len보다 짧은 값은 바꾸지 않는다.
+    답변처럼 사람이 읽는 글에는 기본값(8자)을, 화면 진단용 흐름 세부처럼 안전이 우선인 곳에는 1을 쓴다."""
     text = redact(text)
     for secret in secrets:
-        if secret:
+        if secret and len(secret) >= min_len:
             text = text.replace(secret, "***")
     return text

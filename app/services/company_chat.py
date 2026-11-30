@@ -25,9 +25,11 @@ from app.guardrails.guard import (
     ADVICE_RULE,
     BLOCK_MESSAGE,
     UNTRUSTED_RULE,
+    check_input,
     guarded_input,
     guarded_output,
     sanitize_for_model,
+    strip_notes,
 )
 from app.llm.claude_cli import ClaudeCliClient
 from app.llm.openai_compat import OpenAICompatClient
@@ -146,11 +148,14 @@ class CompanyChatService:
             raise ValueError("corpCode는 필수입니다")
         llm = _normalize_provider(provider)
         with flow.step("service", "chatsvc", "기본 경로", frm="router", detail={"provider": llm}):
-            verdict = guarded_input(question, self._guardrails)
+            verdict = guarded_input(question, self._guardrails, history)
             if verdict.kind == "blocked":
                 return ChatResponse(answer=BLOCK_MESSAGE, sources=[])
             advice = verdict.kind == "advice"
             search_query = self.rewrite_query(question, history, llm) if history else question
+            # 다시 쓴 질문은 Text2Cypher에도 들어가므로 한 번 더 본다
+            if self._guardrails and history and check_input(search_query).kind == "blocked":
+                return ChatResponse(answer=BLOCK_MESSAGE, sources=[])
             context = self.retrieve(search_query, corp_code, top_k, news_query=question)
             answer = self.answer(question, corp_code, context, provider, search_query=search_query, advice=advice)
             text = guarded_output(answer.text, question=question, evidence=list(answer.evidence), advice=advice,
@@ -216,7 +221,10 @@ class CompanyChatService:
         advice이면 투자 권유를 하지 말라는 규칙을 더한다(가드레일)."""
         llm = _normalize_provider(provider)
         context_text = _build_context_text(context)
-        graph_text = self._build_graph_text(corp_code, search_query or question, llm, context)
+        # 그래프 결과에는 뉴스 기사 제목 같은 바깥 텍스트가 섞인다
+        graph_text = sanitize_for_model(
+            self._build_graph_text(corp_code, search_query or question, llm, context), source="그래프"
+        )
         system_prompt = SYSTEM_PROMPT_TEMPLATE.format(context=context_text, graph=graph_text)
         if advice:
             system_prompt += "\n" + ADVICE_RULE
@@ -230,7 +238,7 @@ class CompanyChatService:
 
     def rewrite_query(self, question: str, history: list[ChatTurnDto], llm: str) -> str:
         history_text = "\n".join(
-            ("사용자: " if turn.role == "user" else "어시스턴트: ") + turn.content
+            ("사용자: " if turn.role == "user" else "어시스턴트: ") + strip_notes(turn.content)
             for turn in history
         )
         with flow.step("rewrite", flow.PROVIDER_NODES[llm], "질문 다시 쓰기") as s:
