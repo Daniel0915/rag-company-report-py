@@ -63,18 +63,18 @@ graph LR
 원천은 DART 목록과 수집한 뉴스의 메타데이터입니다. 공시·기사 본문 전체에서 LLM으로
 개체와 관계를 추출해 지식 그래프를 만드는 방식은 아닙니다.
 
-1. **공시** — [`company_report_index.py`](app/services/company_report_index.py)의
+1. **공시** — [`company_report_index.py`](../../app/services/company_report_index.py)의
    `CompanyReportIndexService._index_disclosure()`가 DART 목록의 공시마다
-   [`disclosure_graph.py`](app/services/disclosure_graph.py)의 `DisclosureGraphService.record_disclosure()`를
+   [`disclosure_graph.py`](../../app/services/disclosure_graph.py)의 `DisclosureGraphService.record_disclosure()`를
    호출합니다. `corp_code`로 `Company`, `rcept_no`로 `Report`를 `MERGE`하고
    `Report-[:FILED_BY]->Company`를 연결합니다. 지분공시(`pblntf_ty=D`)는 목록의
    `flr_nm`(제출인)이 비어 있지 않고 대상 기업명과 다를 때 `Filer`를 만들고
    `Filer-[:DISCLOSED]->Report`를 연결합니다. 공시 XML 본문은 별도로 섹션 분리·청킹해
    기업별 벡터 인덱스에 저장하며, 공시 청크와 `Report` 사이에 직접 관계를 만들지는
    않습니다. 검색 시 청크의 `rcept_no` 메타데이터로 해당 `Report`를 찾습니다.
-2. **뉴스** — [`news_ingest.py`](app/services/news_ingest.py)의
+2. **뉴스** — [`news_ingest.py`](../../app/services/news_ingest.py)의
    `NewsIngestService._ingest_article()`가 기사 본문을 청킹해 기업별 벡터 인덱스에 저장한 뒤,
-   [`news_graph.py`](app/services/news_graph.py)의 `NewsGraphService.record_article()`을
+   [`news_graph.py`](../../app/services/news_graph.py)의 `NewsGraphService.record_article()`을
    호출합니다. 기사 URL로 `Article`, 검색 대상 기업의 `corp_code`로 `Company`를
    `MERGE`해 `Article-[:ABOUT]->Company`로 연결합니다. 언론사 정보가 있으면
    `Media-[:PUBLISHED]->Article`을 만들고, 저장된 뉴스 청크 ID로

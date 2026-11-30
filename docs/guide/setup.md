@@ -41,7 +41,7 @@ docker run -d --name company-report-neo4j \
 데이터도 함께 사라집니다). `--tmpfs /var/lib/neo4j/run`이 없으면 컨테이너를 멈췄다
 다시 켤 때 "Neo4j is already running (pid:7)"가 나며 기동에 실패합니다.
 
-**환경변수(`.env`)**: 설정은 [app/config.py](app/config.py)에 기본값이 있고, 프로젝트
+**환경변수(`.env`)**: 설정은 [app/config.py](../../app/config.py)에 기본값이 있고, 프로젝트
 루트의 `.env` 파일이나 환경변수로 덮어씁니다. `.env`는 `.gitignore`에 포함되어 있어
 커밋되지 않습니다.
 
