@@ -25,11 +25,22 @@ class OpenAICompatClient:
     def model(self) -> str:
         return self._model
 
-    def complete(self, messages: list[dict], tools: list[dict] | None = None, tool_choice: str | None = None) -> ChatCompletion:
+    def complete(
+        self,
+        messages: list[dict],
+        tools: list[dict] | None = None,
+        tool_choice: str | None = None,
+        response_format: dict | None = None,
+        temperature: float | None = None,
+    ) -> ChatCompletion:
         """chat.completions 한 번. 사용량을 기록한다."""
         if not self._has_key:
             raise RuntimeError("DEEPSEEK_API_KEY가 설정되지 않았습니다")
         kwargs: dict = {"model": self._model, "messages": messages, "max_tokens": self._max_tokens}
+        if response_format is not None:
+            kwargs["response_format"] = response_format
+        if temperature is not None:
+            kwargs["temperature"] = temperature
         if tools:
             kwargs["tools"] = tools
             if tool_choice:
@@ -53,6 +64,14 @@ class OpenAICompatClient:
         if system_prompt:
             messages.insert(0, {"role": "system", "content": system_prompt})
         return (self.complete(messages).choices[0].message.content or "").strip()
+
+    def complete_json(self, system_prompt: str, user_prompt: str) -> str:
+        """JSON 객체 하나를 돌려받는다. 출력 상한에서 잘린 응답은 깨진 JSON이므로 예외로 알린다."""
+        messages = [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]
+        choice = self.complete(messages, response_format={"type": "json_object"}, temperature=0).choices[0]
+        if choice.finish_reason == "length":
+            raise RuntimeError("응답이 출력 상한에서 잘렸습니다")
+        return choice.message.content or ""
 
     def close(self) -> None:
         self._client.close()

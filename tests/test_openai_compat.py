@@ -125,3 +125,23 @@ def test_malformed_arguments_are_kept_for_the_executor_to_reject():
 
     run_tool_loop(OpenAIStepModel(_client(fake)), executor, "s", "q")
     assert executor.records[0].ok is False
+
+
+def _finished(content, finish_reason):
+    c = _completion(content)
+    c.choices[0].finish_reason = finish_reason
+    return c
+
+
+def test_complete_json_asks_for_json_at_temperature_zero():
+    fake = FakeOpenAI([_completion('{"a": 1}')])
+    assert _client(fake).complete_json("sys", "user") == '{"a": 1}'
+    req = fake.requests[0]
+    assert req["response_format"] == {"type": "json_object"} and req["temperature"] == 0
+    assert req["messages"][0] == {"role": "system", "content": "sys"}
+
+
+def test_truncated_response_raises():
+    fake = FakeOpenAI([_finished('{"rows": [', "length")])
+    with pytest.raises(RuntimeError, match="잘렸습니다"):
+        _client(fake).complete_json("sys", "user")

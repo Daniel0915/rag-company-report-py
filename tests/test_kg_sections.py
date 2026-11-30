@@ -1,15 +1,7 @@
 from app.kg.sections import find_relation_sections, header_line_count, split_table
 from app.vector.document import Document
+from kg_samples import INVEST
 
-INVEST = (
-    "3. 타법인출자 현황(상세)\n\n☞ 본문 위치로 이동\n"
-    "(기준일 : | 2025년 12월 31일 | ) | (단위 : 백만원, 주, %)\n"
-    "법인명 | 상장여부 | 최초취득일자 | 출자목적 | 최초취득금액 | 기초잔액 | 증가(감소) | 기말잔액 | 최근사업연도재무현황\n"
-    "수량 | 지분율 | 장부가액 | 취득(처분) | 평가손익 | 수량 | 지분율 | 장부가액 | 총자산 | 당기순손익\n"
-    "수량 | 금액\n"
-    "에프앤에프차이나 | 비상장 | 2005.08.03 | 경영참여 | 1,121 | - | 100 | 4,682 | - | - | - | - | 100.00 | 4,682 | 488,109 | 26,348\n"
-    "FNF HONGKONG LTD | 비상장 | 2017.09.22 | 경영참여 | 2,888 | 20,000,000 | 100 | 2,888 | - | - | - | 20,000,000 | 100.00 | 2,888 | 71,828 | 1,042\n"
-)
 
 
 def test_header_ends_before_first_data_row():
