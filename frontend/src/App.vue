@@ -15,8 +15,10 @@
       <p class="text-muted">관심 기업의 DART 공시(사업보고서 등)와 최신 뉴스를 가져와 저장하고, AI에게 바로 물어보세요.</p>
     </header>
     <div class="layout-grid with-flow">
-      <CompanySelector :companies="companies" v-model="selectedCorpCode" />
-      <ChatPanel :corp-code="selectedCorpCode" />
+      <div class="chat-column">
+        <CompanySelector :companies="companies" v-model="selectedCorpCode" />
+        <ChatPanel :corp-code="selectedCorpCode" />
+      </div>
       <FlowPanel />
     </div>
   </main>
