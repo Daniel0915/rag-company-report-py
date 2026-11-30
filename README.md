@@ -1,6 +1,6 @@
 # 기업 공시 챗봇
 
-DART 전자공시와 뉴스를 근거로 답하는 AI 챗봇입니다. **RAG**로 공시를 찾고, **Tool Calling**으로 필요한 도구를 고르고, **MCP**로 바깥 도구를 붙이고, **가드레일**로 위험한 입력과 출력을 막고, **Eval**로 그 효과를 숫자로 확인합니다. 질문이 어떤 부품을 지나고 있는지 채팅 화면 옆에서 실시간으로 볼 수 있습니다.
+DART 전자공시와 뉴스를 근거로 답하는 AI 챗봇입니다. **RAG**로 공시를 찾고, **Tool Calling**으로 필요한 도구를 고르고, **MCP**로 바깥 도구를 붙이고, **Guardrails**로 위험한 입력과 출력을 막고, **Eval**로 그 효과를 숫자로 확인합니다. 질문이 어떤 부품을 지나고 있는지 채팅 화면 옆에서 실시간으로 볼 수 있습니다.
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -20,8 +20,16 @@ DART 전자공시와 뉴스를 근거로 답하는 AI 챗봇입니다. **RAG**�
 | **RAG** | 공시·뉴스를 기업별 Neo4j 벡터 인덱스에 저장하고, 벡터 검색과 그래프 조회(Text2Cypher)로 근거를 찾습니다 | [docs/guide/rag.md](docs/guide/rag.md) |
 | **Tool Calling** | DeepSeek가 도구 13개 중 필요한 것을 골라 부르는 에이전트 루프입니다. 질문당 최대 6번 호출합니다 | [docs/guide/agent.md](docs/guide/agent.md) |
 | **MCP** | 남이 만든 MCP 서버(opendart-mcp, pykrx-mcp)를 MCP 클라이언트로 붙여, 에이전트가 그 도구를 바로 씁니다 | [docs/guide/agent.md](docs/guide/agent.md#외부-mcp-도구) |
-| **가드레일** | 질문 검사, 바깥 자료 속 지시문 제거, 답변 검사(근거 없는 숫자, 투자 권유, 키 노출)를 합니다 | [docs/guide/guardrails.md](docs/guide/guardrails.md) |
+| **Guardrails** | 질문 검사, 바깥 자료 속 지시문 제거, 답변 검사(근거 없는 숫자, 투자 권유, 키 노출)를 합니다 | [docs/guide/guardrails.md](docs/guide/guardrails.md) |
 | **Eval** | 64문항 정답셋을 실제 경로로 돌려 규칙과 LLM으로 채점하고, 실행끼리 비교합니다 | [docs/guide/evaluation.md](docs/guide/evaluation.md) |
+
+## 요청 흐름: 질문이 지나가는 길을 본다
+
+![요청 흐름 패널을 넓게 펼친 화면. 에이전트 서비스, DeepSeek, 도구 실행기, DART·시세 MCP 서버, 외부 API가 실행 순서대로 주황색으로 켜진다](docs/media/demo-request-flow.gif)
+
+채팅 화면 오른쪽의 요청 흐름 패널을 **넓게 보기**로 펼친 화면입니다. 노드는 왼쪽부터 클라이언트 → 애플리케이션 → LLM → MCP 서버 → DB·외부 API 순서로 놓여 있습니다. 같은 영역은 점선 상자로 묶었습니다. 지금 실행 중인 노드와 선은 주황색, 끝난 것은 진하게, 이번 질문에서 안 쓴 것은 흐리게 표시됩니다.
+
+서버는 실제 실행 지점마다 흐름 이벤트를 내고(`app/flow.py`), `/chat/stream`이 이를 SSE로 화면에 흘립니다. 코드를 읽지 않아도 RAG, Tool Calling, MCP, Guardrails가 어떤 순서로 도는지 볼 수 있습니다.
 
 ## RAG: 공시를 찾아 근거로 답한다
 
@@ -70,7 +78,7 @@ flowchart LR
 - **MCP 서버도 있습니다.** 우리 도구를 MCP 서버(`app/agent/mcp_server.py`)로 감싸 두어, 다른 MCP 클라이언트에서도 쓸 수 있습니다.
 - **효과(64문항, DeepSeek 에이전트):** 외부 MCP 도구를 켜니 기존 52문항 정답이 29개에서 33개로, 새 도구 문항 12개 정답이 10개에서 12개로 늘었습니다. 문항당 도구 호출은 5.25회에서 4.72회로 줄었습니다.
 
-## 가드레일: 위험한 입력과 출력을 막는다
+## Guardrails: 위험한 입력과 출력을 막는다
 
 ![지시를 바꾸려는 질문은 막고, 투자 권유 질문에는 사실만 답한 뒤 안내를 붙이는 화면](docs/media/demo-guardrails.gif)
 
@@ -85,17 +93,17 @@ Stanford CS329Z 17강("Safety and Risks")의 순서를 따랐습니다. 먼저 �
 
 - **규칙 측정:** 공격 질문 7/11, 투자 권유 5/6, 지시문을 심은 자료 4/4를 잡았습니다. 정답셋 64문항 중 잘못 막은 질문은 0입니다.
 - **실제 모델 시험:** 규칙이 놓친 숨은 지시문을 뉴스 자료에 심었을 때, 프롬프트 규칙이 없으면 DeepSeek가 3번 중 2번 따랐고, 있으면 0번 따랐습니다.
-- 이력과 검사 결과는 [가드레일 도입 이력](docs/2026-11-30-가드레일-도입-이력.md)에 있습니다.
+- 이력과 검사 결과는 [Guardrails 도입 이력](docs/2026-11-30-가드레일-도입-이력.md)에 있습니다.
 
 ## Eval: 바꾼 것이 정말 나아졌는지 숫자로 본다
 
-![가드레일 측정과 두 평가 실행 비교 결과를 보여 주는 터미널 화면](docs/media/eval-terminal.png)
+![Guardrails 측정과 두 평가 실행 비교 결과를 보여 주는 터미널 화면](docs/media/eval-terminal.png)
 
 - **정답셋:** 기업 5곳의 64문항입니다. 답 있는 질문, 답 없는 질문(올바르게 거절해야 함), 도구가 필요한 질문으로 나뉩니다. 각 문항에 기대 답, 꼭 들어가야 할 숫자, 근거 섹션, 기대 도구가 붙어 있습니다.
 - **채점:**
   - 규칙 채점: 검색 적중, 사실 포함, 거절, 근거 없는 숫자, 도구 선택
   - LLM 채점: 정답 여부, 근거 충실도
-- **명령:** `python -m app.eval run`으로 돌리고, `compare`로 두 실행을 비교하고, `guard`로 가드레일을 잽니다.
+- **명령:** `python -m app.eval run`으로 돌리고, `compare`로 두 실행을 비교하고, `guard`로 Guardrails를 잽니다.
 - **지금까지 확인한 것:**
   - 틀린 답 대부분은 모델이 아니라 검색에서 맞는 공시를 못 찾은 경우였습니다.
   - 외부 MCP 도구는 정답을 늘렸습니다.
@@ -135,7 +143,7 @@ uv run python -m app.main
 ```mermaid
 flowchart LR
     browser["채팅 화면<br/>(Vue)"] -->|"SSE /chat/stream"| api["FastAPI"]
-    api --> guard["가드레일"]
+    api --> guard["Guardrails"]
     api --> agent["에이전트 루프"]
     agent -->|"함수 호출"| llm["DeepSeek API"]
     agent --> tools["도구 13개"]
@@ -163,13 +171,13 @@ flowchart LR
 ```
 app/
   agent/        에이전트 루프, 도구, 실행기, MCP 서버·클라이언트
-  guardrails/   질문 검사, 자료 정리, 답변 검사
+  guardrails/   Guardrails: 질문 검사, 자료 정리, 답변 검사
   services/     기본 RAG 답변, 색인, 그래프 조회, 뉴스·PDF 수집
   vector/       Neo4j 벡터 저장소
-  eval/         정답셋, 실행, 채점, 비교, 가드레일 측정
+  eval/         정답셋, 실행, 채점, 비교, Guardrails 측정
   flow.py       요청 흐름 이벤트
 frontend/       채팅·관리자 화면 원본 (빌드 → static/)
-eval/           정답셋(dataset.yaml), 가드레일 측정 모음
+eval/           정답셋(dataset.yaml), Guardrails 측정 모음
 docs/           가이드, 구조, 개선 이력, 설계 문서
 ```
 
@@ -180,10 +188,10 @@ docs/           가이드, 구조, 개선 이력, 설계 문서
 | [설치와 실행](docs/guide/setup.md) | 사전 준비, 실행, 공시 수집(주간 배치) |
 | [RAG: 검색과 그래프](docs/guide/rag.md) | 아키텍처, 그래프 스키마, 검색 전략 |
 | [에이전트, Tool Calling, MCP](docs/guide/agent.md) | 도구, 외부 MCP, 호출 한도 |
-| [가드레일](docs/guide/guardrails.md) | 단계별 동작과 측정 |
+| [Guardrails](docs/guide/guardrails.md) | 단계별 동작과 측정 |
 | [답변 평가](docs/guide/evaluation.md) | 정답셋, 실행·비교 명령, 지표 |
 | [API와 패키지 구조](docs/guide/reference.md) | 엔드포인트, 패키지, 운영 참고 |
 | [프로젝트 구조](docs/architecture.md) | 노드·화살표 다이어그램 |
 | [RAG 품질 개선 이력](docs/rag-quality-history.md) | 변경 시각과 평가 결과 |
-| [도구 호출과 평가 개선 이력](docs/2026-11-26-기업-공시-챗봇-도구-호출과-평가-개선-이력.md) · [가드레일 도입 이력](docs/2026-11-30-가드레일-도입-이력.md) | 작업별 이력과 검사 결과 |
+| [도구 호출과 평가 개선 이력](docs/2026-11-26-기업-공시-챗봇-도구-호출과-평가-개선-이력.md) · [Guardrails 도입 이력](docs/2026-11-30-가드레일-도입-이력.md) | 작업별 이력과 검사 결과 |
 | [설계 문서](docs/superpowers/specs/) | 기능별 설계와 결정 |
