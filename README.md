@@ -2,6 +2,8 @@
 
 [기업 공시 챗봇 개선 이력 · 도구 호출과 평가](docs/2026-11-26-기업-공시-챗봇-도구-호출과-평가-개선-이력.md)
 
+[가드레일 도입 이력과 검사 결과](docs/2026-11-30-가드레일-도입-이력.md)
+
 [프로젝트 구조 다이어그램 · MCP, Function Calling, DB, 외부 통신](docs/architecture.md)
 
 DART 전자공시(사업/반기/분기보고서 + 지분공시)와 관련 뉴스를 근거로 관심 기업에
@@ -559,7 +561,7 @@ python -m app.eval compare eval/runs/A.json eval/runs/B.json
 
 질문과 답변에 위험한 내용이 오가지 않게 막는 장치입니다(`app/guardrails/`). Stanford CS329Z
 17강("Safety and Risks")의 순서대로 위협 모델을 먼저 세우고, 규칙 필터는 싼 첫 단계로만 쓰고,
-설계와 측정으로 보완했습니다. 설계: [`docs/superpowers/specs/2026-11-30-guardrails-design.md`](docs/superpowers/specs/2026-11-30-guardrails-design.md).
+설계와 측정으로 보완했습니다. 설계: [`docs/superpowers/specs/2026-11-30-guardrails-design.md`](docs/superpowers/specs/2026-11-30-guardrails-design.md). 이력과 검사 결과: [`docs/2026-11-30-가드레일-도입-이력.md`](docs/2026-11-30-가드레일-도입-이력.md).
 
 | 단계 | 하는 일 | 결과 |
 |---|---|---|
