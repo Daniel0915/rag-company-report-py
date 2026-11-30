@@ -55,20 +55,23 @@ def _rows(lines: list[str]) -> list[list[str]]:
     return rows
 
 
-def split_table(text: str, max_tokens: int = 4000) -> list[str]:
-    if _tokens(text) <= max_tokens:
-        return [text]
+def split_table(text: str, max_tokens: int = 4000, max_rows: int = 100) -> list[str]:
+    """입력 토큰과 행 수(출력 JSON 크기는 행 수에 비례한다) 모두 상한 안으로 나눈다."""
     lines = text.splitlines()
     h = header_line_count(text)
+    rows = _rows(lines[h:])
+    if _tokens(text) <= max_tokens and len(rows) <= max_rows:
+        return [text]
     header = "\n".join(lines[:h])
     budget = max_tokens - _tokens(header)
     parts: list[list[str]] = [[]]
-    used = 0
-    for row in _rows(lines[h:]):
+    used = count = 0
+    for row in rows:
         size = _tokens("\n".join(row)) + 1
-        if parts[-1] and used + size > budget:
+        if parts[-1] and (used + size > budget or count == max_rows):
             parts.append([])
-            used = 0
+            used = count = 0
         parts[-1].extend(row)
         used += size
+        count += 1
     return [f"{header}\n" + "\n".join(p) if header else "\n".join(p) for p in parts]

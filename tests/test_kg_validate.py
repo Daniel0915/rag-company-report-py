@@ -55,3 +55,11 @@ def test_cell_notes_like_stock_code_and_footnote_are_ignored():
     src = "상장 | 2 | ㈜신한금융지주회사(종목코드: 055550) 주2) | 104-81-64625\n하나금융지주(종목코드 : 086790) | 110111\n"
     kept, dropped = validate_affiliates([AffiliateRow(name="㈜신한금융지주회사"), AffiliateRow(name="하나금융지주")], src)
     assert len(kept) == 2 and dropped == []
+
+
+def test_conflicting_affiliate_duplicates_merge_into_the_fullest_row():
+    # 계열 소속은 사실이고 상장·법인번호는 부가 정보다. 다르게 두 번 나와도 소속 하나로 합친다
+    src = "상장 | 12 | (주)한화 | 110111-0002959\n"
+    rows = [AffiliateRow(name="(주)한화"), AffiliateRow(name="(주)한화", listed=True, reg_no="110111-0002959")]
+    kept, dropped = validate_affiliates(rows, src)
+    assert kept == [rows[1]] and dropped == []

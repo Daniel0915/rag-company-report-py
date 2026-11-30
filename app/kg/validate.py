@@ -62,8 +62,17 @@ def validate_affiliates(rows: list[AffiliateRow], source: str) -> tuple[list[Aff
     lines = source.splitlines()
     found = [r for r in rows if _row_ranges(r.name, lines)]
     dropped = [Dropped("affiliate", r.name, NOT_IN_SOURCE) for r in rows if r not in found]
-    kept, dups = _dedupe("affiliate", found)
-    return kept, dropped + dups
+    # 출자 행과 달리 계열 행은 겹쳐도 버리지 않는다. 소속이 사실이고, 상장·법인번호가 더 채워진 행을 남긴다.
+    best: dict[str, AffiliateRow] = {}
+    for r in found:
+        key = name_key(r.name)
+        if key not in best or _filled(r) > _filled(best[key]):
+            best[key] = r
+    return list(best.values()), dropped
+
+
+def _filled(row: AffiliateRow) -> int:
+    return (row.listed is not None) + (row.reg_no is not None)
 
 
 def _investment_problem(row: InvestmentRow, lines: list[str]) -> str | None:

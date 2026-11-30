@@ -50,3 +50,10 @@ def test_missing_section_is_none():
     docs = [Document(text="2. 계열회사 현황(상세)\n표", metadata={"section_title": "2. 계열회사 현황(상세)"})]
     s = find_relation_sections("r", docs)
     assert s.investments is None and s.group_summary is None
+
+
+def test_split_caps_rows_per_part():
+    # 행이 짧아도 출력 JSON은 행 수에 비례한다(SK 계열회사 표 한 조각 361행이 출력 8,192토큰을 넘었다)
+    big = INVEST + "".join(f"회사{i} | 1\n" for i in range(250))
+    parts = split_table(big, max_tokens=100_000, max_rows=100)
+    assert [len(p.splitlines()[7:]) for p in parts] == [100, 100, 52]  # 원래 표의 2행 + 250행
