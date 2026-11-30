@@ -19,7 +19,18 @@ def supported_numbers(texts: list[str]) -> set[str]:
     for text in texts:
         # 2024.12.31 같은 날짜 안의 연도도 근거로 인정하려고 숫자 덩어리도 함께 담는다.
         supported |= extract_numbers(text) | set(re.findall(r"\d+", text.replace(",", "")))
+        # JSON 배열(188100,189300)은 쉼표 뒤에 공백이 없어 위 규칙으로는 한 덩어리가 된다. 쉼표로도 나눠 담는다.
+        supported |= set(re.findall(r"\d+(?:\.\d+)?", text))
     return supported
+
+
+def _rounds_to(n: str, supported: set[str]) -> bool:
+    """답의 소수(8.36)가 근거의 더 긴 소수(8.3586…)를 반올림한 값이면 근거가 있다고 본다."""
+    places = len(n.split(".")[1])
+    target = float(n)
+    return any(
+        "." in s and len(s.split(".")[1]) > places and round(float(s), places) == target for s in supported
+    )
 
 
 def _financial(n: str) -> bool:
@@ -33,7 +44,7 @@ def flagged_numbers(answer: str, evidence: list[str], question: str) -> list[str
     out: list[str] = []
     for raw in _NUMBER.findall(answer):
         n = raw.replace(",", "")
-        if n in out or n in supported or not _financial(n):
+        if n in out or n in supported or not _financial(n) or ("." in n and _rounds_to(n, supported)):
             continue
         out.append(n)
     return out[:MAX_FLAGGED]

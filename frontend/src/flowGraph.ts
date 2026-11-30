@@ -1,6 +1,6 @@
 // 흐름 패널의 노드·영역·선 목록. 노드 ID는 서버(app/flow.py)가 보내는 이벤트의 node/from과 같다.
 
-export type NodeKind = "client" | "app" | "tool" | "model" | "mcp" | "db" | "ext";
+export type NodeKind = "client" | "app" | "guard" | "tool" | "model" | "mcp" | "db" | "ext";
 
 export interface FlowNode {
   x: number;
@@ -18,6 +18,7 @@ export const VIEWBOX = "-26 -14 1180 822";
 export const NODES: Record<string, FlowNode> = {
   browser: { x: 60, y: 203, kind: "client", type: "클라이언트", ko: "채팅 화면", en: "Browser" },
   router: { x: 226, y: 203, kind: "app", type: "애플리케이션", ko: "API 라우터", en: "FastAPI /chat" },
+  guard: { x: 226, y: 330, kind: "guard", type: "가드레일", ko: "가드레일", en: "app/guardrails" },
   chatsvc: { x: 382, y: 116, kind: "app", type: "애플리케이션", ko: "기본 답변 서비스", en: "CompanyChatService" },
   agentsvc: { x: 382, y: 290, kind: "app", type: "애플리케이션", ko: "에이전트 서비스", en: "AgentService" },
   executor: { x: 382, y: 420, kind: "app", type: "애플리케이션", ko: "도구 실행기", en: "ToolExecutor" },
@@ -52,7 +53,7 @@ export const REGIONS: FlowRegion[] = [
   {
     label: "애플리케이션 · FastAPI 서버 프로세스",
     kind: "app",
-    ids: ["router", "chatsvc", "agentsvc", "executor", "t_search", "t_graph", "t_list", "t_fin", "t_dart", "t_krx", "t_web"],
+    ids: ["router", "guard", "chatsvc", "agentsvc", "executor", "t_search", "t_graph", "t_list", "t_fin", "t_dart", "t_krx", "t_web"],
   },
   { label: "LLM · 임베딩", kind: "model", ids: ["ollama_embed", "ollama_chat", "deepseek", "claude"] },
   { label: "Claude CLI가 띄움", kind: "mcp", ids: ["mcp_ours"] },
@@ -64,6 +65,7 @@ export const REGIONS: FlowRegion[] = [
 export const KIND_LABEL: Record<NodeKind, string> = {
   client: "클라이언트",
   app: "애플리케이션",
+  guard: "가드레일",
   tool: "도구",
   model: "LLM·임베딩",
   mcp: "MCP 서버",

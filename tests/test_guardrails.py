@@ -93,3 +93,14 @@ def test_finish_answer_leaves_clean_answer_alone():
 
 def test_block_message_is_not_a_refusal_phrase_trap():
     assert "질문" in BLOCK_MESSAGE
+
+
+def test_json_array_numbers_are_split():
+    ev = ['{"rows":[["2026-11-20T00:00:00",188100,189300,180100,180900,17713847,-8.358662613981762]]}']
+    assert flagged_numbers("종가는 180,900원입니다", ev, "q") == []
+
+
+def test_rounded_decimal_counts_as_supported():
+    ev = ["등락률 -8.358662613981762"]
+    assert flagged_numbers("전일 대비 -8.36% 하락", ev, "q") == []
+    assert flagged_numbers("전일 대비 -8.40% 하락", ev, "q") == ["8.40"]
