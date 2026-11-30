@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import re
-from datetime import date
+from dataclasses import asdict
+from datetime import date, datetime
 from pathlib import Path
 
 from neo4j import GraphDatabase
@@ -78,6 +80,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("update", help="마지막 성공일 7일 전부터 오늘까지 갱신한다")
     sub.add_parser("status", help="마지막 실행 상태를 보여 준다")
+
+    p = sub.add_parser("extract-graph", help="최신 사업보고서의 계열회사·타법인출자 표를 LLM으로 읽어 관계 그래프를 만든다")
+    p.add_argument("--corp", nargs="+", help="기업 고유번호 (기본: 관심 기업 전체)")
+    p.add_argument("--dry-run", action="store_true", help="Neo4j에 쓰지 않고 추출·검증 결과만 본다")
+    p.add_argument("--out", type=Path, help="실행 결과 JSON (기본: logs/kg/<시각>.json)")
     return parser
 
 
@@ -148,6 +155,36 @@ def _cmd_status(settings: Settings) -> int:
     for p in state.given_up:
         print(f"  {p.rcept_no} {p.report_nm} - {p.error}")
     return 0
+
+
+def _cmd_extract_graph(args: argparse.Namespace, settings: Settings) -> int:
+    from app.dart.client import DartApiClient
+    from app.kg.pipeline import run_company
+    from app.kg.store import CompanyKgStore
+    from app.llm.openai_compat import OpenAICompatClient
+
+    companies = [c for c in watchlist.WATCHLIST if not args.corp or c.corp_code in args.corp]
+    out = args.out or Path("logs/kg") / f"{datetime.now():%Y%m%d-%H%M%S}.json"
+    driver = GraphDatabase.driver(settings.neo4j_uri, auth=(settings.neo4j_username, settings.neo4j_password))
+    llm = OpenAICompatClient(settings)
+    try:
+        store = CompanyKgStore(driver)
+        if not args.dry_run:
+            store.ensure_schema()
+        dart = DartApiClient(settings)
+        runs = []
+        for company in companies:
+            run = run_company(company, dart=dart, llm=llm, store=store, dry_run=args.dry_run)
+            runs.append(run)
+            print(f"{run.name}\t{run.status}\t계열 {run.affiliates}\t출자 {run.investments}\t버림 {len(run.dropped)}"
+                  + (f"\t{run.error}" if run.error else ""))
+    finally:
+        llm.close()
+        driver.close()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps([asdict(r) for r in runs], ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"실행 결과: {out}")
+    return 1 if any(r.status == "failed" for r in runs) else 0
 
 
 def _validate_backfill(args: argparse.Namespace) -> str | None:
@@ -227,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_import_ledger(args, settings)
     if args.command == "status":
         return _cmd_status(settings)
+    if args.command == "extract-graph":
+        return _cmd_extract_graph(args, settings)
     if args.command == "backfill":
         error = _validate_backfill(args)
         if error:

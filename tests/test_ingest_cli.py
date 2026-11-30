@@ -175,3 +175,8 @@ def test_unexpected_exception_alerts_once_without_api_key(tmp_path, monkeypatch,
     assert args[0] == "공시 수집 실패"
     assert "SECRET" not in repr(banners) and "SECRET" not in repr(alerts)
     assert str(args[3]).endswith(".errors.log")
+
+
+def test_parse_extract_graph_args():
+    ns = build_parser().parse_args(["extract-graph", "--corp", "01568413", "--dry-run"])
+    assert ns.command == "extract-graph" and ns.corp == ["01568413"] and ns.dry_run is True and ns.out is None
