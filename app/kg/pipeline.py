@@ -58,11 +58,11 @@ def run_company(
     pause: float = REQUEST_INTERVAL_SECONDS,
 ) -> CompanyRun:
     run = CompanyRun(company.corp_code, company.name, "ok")
-    reports = store.business_reports(company.corp_code)
-    if not reports:
-        run.status = "no_report"
-        return run
     try:
+        reports = store.business_reports(company.corp_code)
+        if not reports:
+            run.status = "no_report"
+            return run
         run.rcept_no, files = _fetch_first_with_files(dart, reports, pause)
         documents = [
             doc

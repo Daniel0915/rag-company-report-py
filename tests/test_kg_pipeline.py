@@ -115,3 +115,12 @@ def test_group_name_not_in_summary_is_not_written():
     run, store = _run(llm=llm)
     assert store.writes[0][2].group_name is None
     assert Dropped("group", "삼성", "원문에 없는 이름") in run.dropped
+
+
+def test_report_lookup_error_is_recorded_as_failure():
+    class BrokenStore(FakeStore):
+        def business_reports(self, corp_code):
+            raise RuntimeError("neo4j down")
+
+    run, store = _run(store=BrokenStore())
+    assert run.status == "failed" and "neo4j down" in run.error and store.writes == []

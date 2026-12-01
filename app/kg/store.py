@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from neo4j import Driver, ManagedTransaction
 
 from app.kg.extract import GroupExtraction, InvestmentExtraction
-from app.kg.names import clean_name, group_key, name_key, watchlist_corp_code
+from app.kg.names import clean_name, group_key, name_key, split_share_class, watchlist_corp_code
 from app.watchlist import BY_CORP_CODE, WATCHLIST, WatchedCompany
 
 _WATCHLIST_CODES = [c.corp_code for c in WATCHLIST]
@@ -61,7 +61,7 @@ MERGE (g:BusinessGroup {name_key: $group_key})
 MERGE (c)-[m:MEMBER_OF]->(g)
 SET m.rcept_nos = coalesce(m.rcept_nos, []) + CASE WHEN $rcept_no IN coalesce(m.rcept_nos, []) THEN [] ELSE [$rcept_no] END,
     m.as_of = CASE WHEN m.as_of IS NULL OR $as_of > m.as_of THEN $as_of ELSE m.as_of END,
-    m.listed = row.listed,
+    m.listed = coalesce(row.listed, m.listed),
     m.domestic = row.domestic
 RETURN count(m) AS n
 """
@@ -70,7 +70,7 @@ _OWNS = _NODES + """
 MATCH (o:Company {corp_code: $owner})
 WHERE o <> c
 CREATE (o)-[r:OWNS {ratio: row.ratio, shares: row.shares, book_value: row.book_value,
-                    purpose: row.purpose, as_of: $as_of, rcept_no: $rcept_no}]->(c)
+                    purpose: row.purpose, share_class: row.share_class, as_of: $as_of, rcept_no: $rcept_no}]->(c)
 RETURN count(r) AS n
 """
 
@@ -89,10 +89,14 @@ class WriteStats:
 
 
 def _node_row(owner: WatchedCompany, name: str, **extra) -> dict:
-    key = name_key(name)
-    code = owner.corp_code if key == name_key(owner.name) else watchlist_corp_code(name)
-    official = BY_CORP_CODE[code].name if code in BY_CORP_CODE else (owner.name if code == owner.corp_code else clean_name(name))
-    return {"corp_code": code, "name": official, "name_key": key, "reg_no": None, **extra}
+    """우선주 행은 그 회사 노드를 가리키고 share_class로 구분한다. 워치리스트 노드의 name_key는 공식 이름에서 만든다."""
+    stem, share_class = split_share_class(name)
+    key = name_key(stem)
+    code = owner.corp_code if key == name_key(owner.name) else watchlist_corp_code(stem)
+    official = BY_CORP_CODE[code].name if code in BY_CORP_CODE else (owner.name if code == owner.corp_code else clean_name(stem))
+    if code:
+        key = name_key(official)
+    return {"corp_code": code, "name": official, "name_key": key, "reg_no": None, "share_class": share_class, **extra}
 
 
 class CompanyKgStore:
@@ -134,7 +138,7 @@ class CompanyKgStore:
 
     def watchlist_owns(self) -> list[tuple[str, str, float | None]]:
         records = self._driver.execute_query(
-            "MATCH (a:Company)-[r:OWNS]->(b:Company) WHERE a.corp_code IN $codes AND b.corp_code IN $codes "
+            "MATCH (a:Company)-[r:OWNS]->(b:Company) WHERE a.corp_code IN $codes AND b.corp_code IN $codes AND r.share_class IS NULL "
             "RETURN a.corp_code AS a, b.corp_code AS b, r.ratio AS ratio",
             codes=_WATCHLIST_CODES,
         ).records
