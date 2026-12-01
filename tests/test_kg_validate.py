@@ -146,3 +146,10 @@ def test_group_name_must_be_a_summary_cell():
     assert validate_group_name("SK", SUMMARY) == ("SK", [])  # SK와 에스케이는 같은 기업집단 키
     assert validate_group_name("삼성", SUMMARY) == (None, [Dropped("group", "삼성", "원문에 없는 이름")])
     assert validate_group_name(None, SUMMARY) == (None, [])
+
+
+def test_value_put_into_blank_year_end_cell_is_cleared_not_dropped():
+    # 삼성전자→SEEG: 기말 수량 칸은 '-'인데 LLM이 지분율 0.1을 수량에도 넣었다. 원문대로 비우고 행은 남긴다
+    src = INVEST + "SEEG | 비상장 | 2010.01.01 | 경영참여 | 39 | - | 0.1 | 39 | - | - | - | - | 0.1 | 39 | 1,426,155 | 156,279\n"
+    kept, dropped = validate_investments([InvestmentRow(name="SEEG", shares=0.1, ratio=0.1, book_value=39)], src)
+    assert dropped == [] and kept == [InvestmentRow(name="SEEG", shares=None, ratio=0.1, book_value=39)]

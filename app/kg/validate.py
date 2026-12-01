@@ -119,20 +119,26 @@ def _filled(row: AffiliateRow) -> int:
     return (row.listed is not None) + (row.reg_no is not None)
 
 
-def _investment_problem(row: InvestmentRow, table: list[list[str]]) -> str | None:
+def _check_investment(row: InvestmentRow, table: list[list[str]]) -> tuple[InvestmentRow | None, str | None]:
+    """원문과 맞으면 (행, None), 아니면 (None, 이유). 원문 기말 칸이 비었는데 LLM이 채운 값은 비운다."""
     key = name_key(row.name)
     matches = [cells for cells in table if cells and name_key(cells[0]) == key] if _is_company_name(row.name) else []
     if not matches:
-        return NOT_IN_SOURCE
+        return None, NOT_IN_SOURCE
     if row.ratio is not None and not 0 <= row.ratio <= 100:
-        return RATIO_OUT_OF_RANGE
+        return None, RATIO_OUT_OF_RANGE
     year_ends = [[_number(c) for c in cells[_YEAR_END]] for cells in matches if len(cells) == _INVESTMENT_CELLS]
     if year_ends and all(v is None for end in year_ends for v in end):
-        return NOT_HELD_AT_YEAR_END
-    values = (row.shares, row.ratio, row.book_value)
-    if any(all(v is None or v == e for v, e in zip(values, end)) and any(v is not None for v in values) for end in year_ends):
-        return None
-    return NUMBER_NOT_IN_ROW
+        return None, NOT_HELD_AT_YEAR_END
+    fields = ("shares", "ratio", "book_value")
+    for end in year_ends:
+        values = [getattr(row, f) for f in fields]
+        if any(v is not None and e is not None and v != e for v, e in zip(values, end)):
+            continue  # 원문 숫자와 다르다: 다른 열 값이거나 뒤바뀐 칸
+        cleared = {f: None for f, v, e in zip(fields, values, end) if v is not None and e is None}
+        if any(getattr(row, f) is not None for f in fields if f not in cleared):
+            return row.model_copy(update=cleared), None
+    return None, NUMBER_NOT_IN_ROW
 
 
 def validate_investments(rows: list[InvestmentRow], source: str) -> tuple[list[InvestmentRow], list[Dropped]]:
@@ -140,10 +146,10 @@ def validate_investments(rows: list[InvestmentRow], source: str) -> tuple[list[I
     found: list[InvestmentRow] = []
     dropped: list[Dropped] = []
     for row in rows:
-        problem = _investment_problem(row, table)
-        if problem:
+        checked, problem = _check_investment(row, table)
+        if checked is None:
             dropped.append(Dropped("investment", row.name, problem))
         else:
-            found.append(row)
+            found.append(checked)
     kept, dups = _dedupe("investment", found)
     return kept, dropped + dups
