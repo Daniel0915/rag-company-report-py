@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal, TypeVar
 
 from app.kg.extract import AffiliateRow, InvestmentRow
-from app.kg.names import group_key, name_key
+from app.kg.names import group_key, name_key, split_share_class, watchlist_corp_code
 
 NOT_IN_SOURCE = "원문에 없는 이름"
 NUMBER_NOT_IN_ROW = "원문에 없는 숫자"
@@ -66,14 +66,21 @@ def _is_company_name(name: str) -> bool:
     return bool(key) and key not in _TABLE_WORDS
 
 
+def _holding_key(name: str) -> tuple[str, str | None]:
+    """같은 회사의 같은 종류 주식이면 같은 보유다. 워치리스트 회사는 별칭과 공식 이름이 같은 키가 된다."""
+    stem, share_class = split_share_class(name)
+    return watchlist_corp_code(stem) or name_key(stem), share_class
+
+
 def _dedupe(kind: Kind, rows: list[Row]) -> tuple[list[Row], list[Dropped]]:
-    groups: dict[str, list[Row]] = {}
+    groups: dict[tuple[str, str | None], list[Row]] = {}
     for row in rows:
-        groups.setdefault(name_key(row.name), []).append(row)
+        groups.setdefault(_holding_key(row.name), []).append(row)
     kept: list[Row] = []
     dropped: list[Dropped] = []
     for same in groups.values():
-        if all(r == same[0] for r in same):
+        first = same[0].model_dump(exclude={"name"})
+        if all(r.model_dump(exclude={"name"}) == first for r in same):
             kept.append(same[0])
         else:
             dropped.extend(Dropped(kind, r.name, DUPLICATE_ROW) for r in same)

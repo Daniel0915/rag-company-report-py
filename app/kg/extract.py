@@ -58,6 +58,7 @@ _COMMON_RULES = """규칙:
 GROUP_SYSTEM_PROMPT = f"""당신은 DART 사업보고서의 표를 구조화하는 도구입니다.
 '계열회사 등에 관한 사항' 요약과 '계열회사 현황(상세)' 표를 읽고 다음 JSON을 출력하세요.
 {{"group_name": 기업집단의 명칭, "as_of": 기준일, "affiliates": [{{"name": 기업명, "listed": 상장이면 true 비상장이면 false, "reg_no": 법인등록번호}}]}}
+국내 계열회사 표와 해외 계열회사(해외법인) 표가 따로 있으면 둘 다 빠짐없이 적는다. 해외 법인은 reg_no가 없으면 null이다.
 {_COMMON_RULES}"""
 
 INVESTMENT_SYSTEM_PROMPT = f"""당신은 DART 사업보고서의 표를 구조화하는 도구입니다.

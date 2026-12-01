@@ -114,3 +114,15 @@ def test_member_of_keeps_domestic_flag(store, driver):
     store.replace_company_relations(HOLD, "TESTR1", group, _inv())
     rows = driver.execute_query("MATCH (c:Company)-[m:MEMBER_OF]->() WHERE c.name_key STARTS WITH '테스트' RETURN c.name_key AS k, m.domestic AS d").records
     assert {r["k"]: r["d"] for r in rows} == {"테스트국내": True, "테스트해외": False}
+
+
+def test_other_report_without_listed_keeps_known_listed(store, driver):
+    store.replace_company_relations(HOLD, "TESTR1", GroupExtraction(group_name="테스트그룹", affiliates=[AffiliateRow(name="테스트자회사", listed=True)]), _inv())
+    store.replace_company_relations(OTHER, "TESTR2", GroupExtraction(group_name="테스트그룹", affiliates=[AffiliateRow(name="테스트자회사")]), _inv())
+    assert _count(driver, "MATCH (:Company {name_key:'테스트자회사'})-[m:MEMBER_OF]->() RETURN m.listed") is True
+
+
+def test_preferred_shares_are_a_second_owns_to_the_same_company(store, driver):
+    store.replace_company_relations(HOLD, "TESTR1", _group(), _inv(("테스트자회사", 60.0), ("테스트자회사(우선주)", 5.0)))
+    rows = driver.execute_query("MATCH (:Company {corp_code:'TEST0001'})-[r:OWNS]->(c) RETURN c.name_key AS k, r.share_class AS s, r.ratio AS ratio").records
+    assert sorted(((r["k"], r["s"], r["ratio"]) for r in rows), key=str) == sorted([("테스트자회사", None, 60.0), ("테스트자회사", "우선주", 5.0)], key=str)
