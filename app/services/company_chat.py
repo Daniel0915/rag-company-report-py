@@ -74,9 +74,10 @@ NONE 이라고만 출력하세요. 쿼리든 NONE이든 그 외 설명은 절대
 (:Article)-[:ABOUT]->(:Company)
 (:Media)-[:PUBLISHED]->(:Article)
 (:Company)-[:OWNS {{ratio, shares, book_value, purpose, as_of, rcept_no}}]->(:Company)
-(:Company)-[:MEMBER_OF {{listed, as_of, rcept_nos}}]->(:BusinessGroup)
+(:Company)-[:MEMBER_OF {{listed, domestic, as_of, rcept_nos}}]->(:BusinessGroup)
 워치리스트 기업만 corp_code가 있다. OWNS는 사업보고서 타법인출자 현황의 기말 지분율(%)·장부가액(백만원),
-MEMBER_OF는 계열회사 현황의 기업집단 소속이다. as_of는 기준일, rcept_no는 출처 공시다.
+MEMBER_OF는 계열회사 현황의 기업집단 소속이다. domestic은 국내 법인등록번호가 있는 국내 계열사면 true, 해외 법인이면 false다
+(보고서의 계열회사 수는 회사에 따라 해외 법인을 포함하므로 국내·전체를 나눠 센다). as_of는 기준일, rcept_no는 출처 공시다.
 
 현재 대상 기업의 corp_code: '{corp_code}'
 

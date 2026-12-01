@@ -1,4 +1,4 @@
-"""LLM이 낸 행을 원문 표와 대조한다. 이름은 원문 셀과 같아야 하고, 숫자는 그 행에 있어야 한다."""
+"""LLM이 낸 행을 원문 표와 대조한다. 이름은 원문의 이름 칸과 같아야 하고, 숫자는 그 행의 기말잔액 칸과 같아야 한다."""
 from __future__ import annotations
 
 import re
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal, TypeVar
 
 from app.kg.extract import AffiliateRow, InvestmentRow
-from app.kg.names import name_key
+from app.kg.names import group_key, name_key
 
 NOT_IN_SOURCE = "원문에 없는 이름"
 NUMBER_NOT_IN_ROW = "원문에 없는 숫자"
@@ -14,10 +14,17 @@ RATIO_OUT_OF_RANGE = "지분율 범위 밖"
 DUPLICATE_ROW = "중복 행"
 NOT_HELD_AT_YEAR_END = "기말 보유 없음"
 
-_NUMBER = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 _LETTER = re.compile(r"[가-힣A-Za-z]")
+# 표의 머리글·구분 칸. 이름 칸에 있어도 회사가 아니다.
+_TABLE_WORDS = {name_key(w) for w in ("상장", "비상장", "계", "합계", "소계", "기타", "법인명", "기업명", "회사명", "소재국")}
+# 타법인출자 현황(상세)는 16칸이다: 법인명, 상장여부, 최초취득일자, 출자목적, 최초취득금액, 기초(수량·지분율·장부가액),
+# 증가감소(수량·금액·평가손익), 기말(수량·지분율·장부가액), 총자산, 당기순손익.
+_INVESTMENT_CELLS = 16
+_YEAR_END = slice(11, 14)
+# 국내 법인등록번호(13자리, 6-7자리)나 사업자등록번호(3-2-5자리). 해외 법인 칸에는 소재국, '-', '해외현지법인'이 온다.
+_DOMESTIC_REG = re.compile(r"\d{6}-?\d{7}|\d{3}-\d{2}-\d{5}|\d{10}")
 
-Kind = Literal["affiliate", "investment"]
+Kind = Literal["affiliate", "investment", "group"]
 Row = TypeVar("Row", AffiliateRow, InvestmentRow)
 
 
@@ -28,21 +35,35 @@ class Dropped:
     reason: str
 
 
-def _row_ranges(name: str, lines: list[str]) -> list[list[str]]:
-    """이름과 같은 셀이 있는 줄마다, 그 줄과 뒤에 이어지는 숫자만 있는 줄."""
+def _split(line: str) -> list[str]:
+    return [c.strip() for c in line.split("|")]
+
+
+def _table_rows(lines: list[str]) -> list[list[str]]:
+    """행마다 칸 목록. 숫자만 있는 줄은 칸이 줄바꿈으로 쪼개진 것이라 앞 행에 붙인다."""
+    rows: list[list[str]] = []
+    for line in lines:
+        if rows and line.strip() and not _LETTER.search(line):
+            cells = _split(line)
+            rows[-1].extend(cells[1:] if cells and cells[0] == "" else cells)
+        else:
+            rows.append(_split(line))
+    return rows
+
+
+def _number(cell: str) -> float | None:
+    """'-'와 빈 칸은 값 없음. 숫자가 아닌 칸은 NaN이라 어떤 값과도 같지 않다."""
+    if cell in ("-", ""):
+        return None
+    try:
+        return float(cell.replace(",", ""))
+    except ValueError:
+        return float("nan")
+
+
+def _is_company_name(name: str) -> bool:
     key = name_key(name)
-    ranges = []
-    for i, line in enumerate(lines):
-        if any(name_key(cell) == key for cell in line.split("|")):
-            j = i + 1
-            while j < len(lines) and lines[j].strip() and not _LETTER.search(lines[j]):
-                j += 1
-            ranges.append(lines[i:j])
-    return ranges
-
-
-def _numbers(lines: list[str]) -> set[float]:
-    return {float(m.replace(",", "")) for line in lines for m in _NUMBER.findall(line)}
+    return bool(key) and key not in _TABLE_WORDS
 
 
 def _dedupe(kind: Kind, rows: list[Row]) -> tuple[list[Row], list[Dropped]]:
@@ -59,10 +80,32 @@ def _dedupe(kind: Kind, rows: list[Row]) -> tuple[list[Row], list[Dropped]]:
     return kept, dropped
 
 
+def validate_group_name(name: str | None, summary: str) -> tuple[str | None, list[Dropped]]:
+    """기업집단 이름은 요약표의 한 칸과 같아야 한다. 아니면 계열 관계를 쓰지 않는다."""
+    if name is None:
+        return None, []
+    cells = {group_key(c) for line in summary.splitlines() for c in _split(line) if c}
+    if group_key(name) in cells:
+        return name, []
+    return None, [Dropped("group", name, NOT_IN_SOURCE)]
+
+
 def validate_affiliates(rows: list[AffiliateRow], source: str) -> tuple[list[AffiliateRow], list[Dropped]]:
-    lines = source.splitlines()
-    found = [r for r in rows if _row_ranges(r.name, lines)]
-    dropped = [Dropped("affiliate", r.name, NOT_IN_SOURCE) for r in rows if r not in found]
+    # 계열회사 표는 모양이 여러 가지지만 이름은 늘 끝에서 두 번째 칸, 마지막 칸은 법인등록번호나 소재국이다.
+    domestic_by_key: dict[str, bool] = {}
+    for line in source.splitlines():
+        cells = _split(line)
+        if len(cells) >= 2 and _is_company_name(cells[-2]):
+            key = name_key(cells[-2])
+            domestic_by_key[key] = domestic_by_key.get(key, False) or bool(_DOMESTIC_REG.fullmatch(cells[-1]))
+    found: list[AffiliateRow] = []
+    dropped: list[Dropped] = []
+    for r in rows:
+        key = name_key(r.name)
+        if _is_company_name(r.name) and key in domestic_by_key:
+            found.append(r.model_copy(update={"domestic": domestic_by_key[key]}))
+        else:
+            dropped.append(Dropped("affiliate", r.name, NOT_IN_SOURCE))
     # 출자 행과 달리 계열 행은 겹쳐도 버리지 않는다. 소속이 사실이고, 상장·법인번호가 더 채워진 행을 남긴다.
     best: dict[str, AffiliateRow] = {}
     for r in found:
@@ -76,26 +119,28 @@ def _filled(row: AffiliateRow) -> int:
     return (row.listed is not None) + (row.reg_no is not None)
 
 
-def _investment_problem(row: InvestmentRow, lines: list[str]) -> str | None:
-    ranges = _row_ranges(row.name, lines)
-    if not ranges:
+def _investment_problem(row: InvestmentRow, table: list[list[str]]) -> str | None:
+    key = name_key(row.name)
+    matches = [cells for cells in table if cells and name_key(cells[0]) == key] if _is_company_name(row.name) else []
+    if not matches:
         return NOT_IN_SOURCE
-    if row.shares is None and row.ratio is None and row.book_value is None:
-        return NOT_HELD_AT_YEAR_END
     if row.ratio is not None and not 0 <= row.ratio <= 100:
         return RATIO_OUT_OF_RANGE
-    values = [v for v in (row.shares, row.ratio, row.book_value) if v is not None]
-    if not any(all(v in _numbers(r) for v in values) for r in ranges):
-        return NUMBER_NOT_IN_ROW
-    return None
+    year_ends = [[_number(c) for c in cells[_YEAR_END]] for cells in matches if len(cells) == _INVESTMENT_CELLS]
+    if year_ends and all(v is None for end in year_ends for v in end):
+        return NOT_HELD_AT_YEAR_END
+    values = (row.shares, row.ratio, row.book_value)
+    if any(all(v is None or v == e for v, e in zip(values, end)) and any(v is not None for v in values) for end in year_ends):
+        return None
+    return NUMBER_NOT_IN_ROW
 
 
 def validate_investments(rows: list[InvestmentRow], source: str) -> tuple[list[InvestmentRow], list[Dropped]]:
-    lines = source.splitlines()
+    table = _table_rows(source.splitlines())
     found: list[InvestmentRow] = []
     dropped: list[Dropped] = []
     for row in rows:
-        problem = _investment_problem(row, lines)
+        problem = _investment_problem(row, table)
         if problem:
             dropped.append(Dropped("investment", row.name, problem))
         else:

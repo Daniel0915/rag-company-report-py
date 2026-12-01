@@ -308,8 +308,8 @@ def build_tools(ctx: ToolContext) -> list[ToolSpec]:
             "RETURN [n IN nodes(p) | n.name] AS path, [r IN relationships(p) | r.ratio] AS ratios\n"
             f"- 이 회사를 보유한 회사: MATCH (o:Company)-[r:OWNS]->(:Company {{corp_code:'{ctx.corp_code}'}}) "
             "RETURN o.name, r.ratio, r.as_of, r.rcept_no ORDER BY r.ratio DESC\n"
-            f"- 같은 기업집단 계열사: MATCH (:Company {{corp_code:'{ctx.corp_code}'}})-[:MEMBER_OF]->(g)<-[m:MEMBER_OF]-(c) "
-            "RETURN g.name, count(c)",
+            f"- 같은 기업집단 계열사 수(국내·전체): MATCH (:Company {{corp_code:'{ctx.corp_code}'}})-[:MEMBER_OF]->(g) "
+            "MATCH (g)<-[m:MEMBER_OF]-(c) RETURN g.name, count(CASE WHEN m.domestic THEN 1 END) AS domestic, count(c) AS total",
             _schema({"cypher": {"type": "string", "description": "읽기 전용 Cypher 쿼리"}}, ["cypher"]),
             lambda args: _query_ownership_graph(ctx, args),
         ),

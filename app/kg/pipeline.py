@@ -10,7 +10,7 @@ from app.dart.xml_reader import DartXmlDocumentReader
 from app.kg.extract import JsonLlm, extract_group, extract_investments
 from app.kg.sections import find_relation_sections
 from app.kg.store import CompanyKgStore, WriteStats
-from app.kg.validate import Dropped, validate_affiliates, validate_investments
+from app.kg.validate import Dropped, validate_affiliates, validate_group_name, validate_investments
 from app.dart.errors import DartApiError
 from app.services.company_report_index import DOCUMENT_NOT_FOUND, REQUEST_INTERVAL_SECONDS
 from app.watchlist import WatchedCompany
@@ -75,9 +75,10 @@ def run_company(
         investments = extract_investments(llm, sections)
         affiliates, dropped_a = validate_affiliates(group.affiliates, sections.affiliates or "")
         rows, dropped_i = validate_investments(investments.rows, sections.investments or "")
-        group = group.model_copy(update={"affiliates": affiliates})
+        group_name, dropped_g = validate_group_name(group.group_name, sections.group_summary or "")
+        group = group.model_copy(update={"group_name": group_name, "affiliates": affiliates})
         investments = investments.model_copy(update={"rows": rows})
-        run.dropped = dropped_a + dropped_i
+        run.dropped = dropped_g + dropped_a + dropped_i
         run.affiliates, run.investments = len(affiliates), len(rows)
         run.rows = {
             "group_name": group.group_name,

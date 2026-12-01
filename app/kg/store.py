@@ -61,7 +61,8 @@ MERGE (g:BusinessGroup {name_key: $group_key})
 MERGE (c)-[m:MEMBER_OF]->(g)
 SET m.rcept_nos = coalesce(m.rcept_nos, []) + CASE WHEN $rcept_no IN coalesce(m.rcept_nos, []) THEN [] ELSE [$rcept_no] END,
     m.as_of = CASE WHEN m.as_of IS NULL OR $as_of > m.as_of THEN $as_of ELSE m.as_of END,
-    m.listed = row.listed
+    m.listed = row.listed,
+    m.domestic = row.domestic
 RETURN count(m) AS n
 """
 
@@ -110,7 +111,7 @@ class CompanyKgStore:
     def replace_company_relations(
         self, company: WatchedCompany, rcept_no: str, group: GroupExtraction, investments: InvestmentExtraction
     ) -> WriteStats:
-        members = [_node_row(company, a.name, reg_no=a.reg_no, listed=a.listed) for a in group.affiliates]
+        members = [_node_row(company, a.name, reg_no=a.reg_no, listed=a.listed, domestic=a.domestic) for a in group.affiliates]
         owns = [
             _node_row(company, r.name, ratio=r.ratio, shares=r.shares, book_value=r.book_value, purpose=r.purpose)
             for r in investments.rows

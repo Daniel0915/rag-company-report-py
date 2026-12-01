@@ -48,3 +48,9 @@ def test_parenthesized_footnotes_and_parent_prefix_are_notes():
     assert clean_name("핀크(주3)") == "핀크"
     assert clean_name("(지배회사 : KB금융지주) KB국민은행") == "KB국민은행"
     assert name_key("(주)삼성전자") == "삼성전자"  # 회사 표시 (주)는 주석이 아니다
+
+
+def test_group_key_merges_korean_and_english_spellings():
+    assert group_key("SK") == group_key("에스케이")
+    assert group_key("LG") == group_key("엘지")
+    assert group_key("(주)엘에스") == group_key("LS")

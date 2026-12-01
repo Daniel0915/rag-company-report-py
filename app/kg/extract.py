@@ -20,6 +20,7 @@ class AffiliateRow(BaseModel):
     name: str
     listed: bool | None = None
     reg_no: str | None = None
+    domestic: bool | None = None  # LLM이 아니라 원문 대조(validate)가 법인등록번호 칸으로 정한다
 
 
 class InvestmentRow(BaseModel):

@@ -106,3 +106,11 @@ def test_business_reports_newest_first_including_corrections(store, driver):
     )
     assert store.business_reports("TEST0001") == ["TEST02", "TEST01"]
     assert store.business_reports("TEST9999") == []
+
+
+def test_member_of_keeps_domestic_flag(store, driver):
+    group = GroupExtraction(group_name="테스트그룹", as_of="2025-12-31", affiliates=[
+        AffiliateRow(name="테스트국내", domestic=True), AffiliateRow(name="테스트해외", domestic=False)])
+    store.replace_company_relations(HOLD, "TESTR1", group, _inv())
+    rows = driver.execute_query("MATCH (c:Company)-[m:MEMBER_OF]->() WHERE c.name_key STARTS WITH '테스트' RETURN c.name_key AS k, m.domestic AS d").records
+    assert {r["k"]: r["d"] for r in rows} == {"테스트국내": True, "테스트해외": False}

@@ -25,13 +25,13 @@ def test_number_not_in_that_row_is_dropped():
 
 
 def test_number_on_continuation_line_counts():
-    src = INVEST + "삼성전자 | 상장 | - | 경영참여 | 1 | 2 | 3 | 4\n| 8.51 | 503,905\n"
-    kept, _ = validate_investments([InvestmentRow(name="삼성전자", ratio=8.51, book_value=503905)], src)
+    src = INVEST + "삼성전자 | 상장 | 1988.09.01 | 경영참여 | 1 | 508,157 | 8.51 | 400,000 | - | - | 103,905 | 508,157\n| 8.51 | 503,905 | 1,000 | 10\n"
+    kept, _ = validate_investments([InvestmentRow(name="삼성전자", shares=508157, ratio=8.51, book_value=503905)], src)
     assert len(kept) == 1
 
 
 def test_ratio_out_of_range_is_dropped():
-    src = INVEST + "이상한회사 | 비상장 | 150\n"
+    src = INVEST + "이상한회사 | 비상장 | 2020.01.01 | 경영참여 | 1 | - | - | - | - | - | - | 1 | 150 | 1 | 1 | 1\n"
     _, dropped = validate_investments([InvestmentRow(name="이상한회사", ratio=150)], src)
     assert dropped[0].reason == "지분율 범위 밖"
 
@@ -62,11 +62,87 @@ def test_conflicting_affiliate_duplicates_merge_into_the_fullest_row():
     src = "상장 | 12 | (주)한화 | 110111-0002959\n"
     rows = [AffiliateRow(name="(주)한화"), AffiliateRow(name="(주)한화", listed=True, reg_no="110111-0002959")]
     kept, dropped = validate_affiliates(rows, src)
-    assert kept == [rows[1]] and dropped == []
+    assert kept == [rows[1].model_copy(update={"domestic": True})] and dropped == []
 
 
 def test_fully_disposed_investment_is_not_kept():
     # 기말 수량·지분율·장부가액이 모두 '-'이면 기준일에 보유하지 않는다. OWNS로 남기면 없는 관계가 된다
-    src = INVEST + "삼성바이오에피스㈜ | 비상장 | 2012.02.28 | 경영참여 | 139,995 | 20,684 | 100 | 3,265,180 | -20,684 | -3,265,180 | - | - | - | -\n"
+    src = INVEST + "삼성바이오에피스㈜ | 비상장 | 2012.02.28 | 경영참여 | 139,995 | 20,684 | 100 | 3,265,180 | -20,684 | -3,265,180 | - | - | - | - | 1,000 | 10\n"
     kept, dropped = validate_investments([InvestmentRow(name="삼성바이오에피스㈜", purpose="경영참여")], src)
     assert kept == [] and dropped == [Dropped("investment", "삼성바이오에피스㈜", "기말 보유 없음")]
+
+
+# 출자 표는 16칸이고 기말잔액은 12~14번째 칸(수량·지분율·장부가액)이다
+MOBIS = "현대모비스 | 상장 | 2000.01.01 | 경영참여 | 1 | 17,000 | 17.66 | 1,000 | 300 | 200 | - | 17,300 | 18.10 | 1,200 | 9,000 | 100\n"
+
+
+def test_beginning_balance_values_are_rejected():
+    _, dropped = validate_investments([InvestmentRow(name="현대모비스", shares=17000, ratio=17.66, book_value=1000)], INVEST + MOBIS)
+    assert dropped == [Dropped("investment", "현대모비스", "원문에 없는 숫자")]
+
+
+def test_year_end_values_are_kept():
+    kept, _ = validate_investments([InvestmentRow(name="현대모비스", shares=17300, ratio=18.10, book_value=1200)], INVEST + MOBIS)
+    assert len(kept) == 1
+
+
+def test_swapped_shares_and_book_value_are_rejected():
+    # 실제 추출에서 수량과 장부가액이 뒤바뀐 행이 지분율만 맞아 통과했다(현대자동차→Uveye)
+    _, dropped = validate_investments([InvestmentRow(name="현대모비스", shares=1200, ratio=18.10, book_value=17300)], INVEST + MOBIS)
+    assert dropped[0].reason == "원문에 없는 숫자"
+
+
+def test_number_matching_only_a_date_fragment_is_rejected():
+    # 3은 최초취득일자 2005.08.03 안에만 있다
+    _, dropped = validate_investments([InvestmentRow(name="에프앤에프차이나", ratio=3.0)], INVEST)
+    assert dropped[0].reason == "원문에 없는 숫자"
+
+
+def test_table_words_are_not_companies():
+    src = INVEST + "합계 | - | - | - | 1 | - | - | - | - | - | - | - | - | 7,570 | - | -\n"
+    rows = [InvestmentRow(name=n, book_value=7570) for n in ("합계", "상장", "경영참여")]
+    _, dropped = validate_investments(rows, src)
+    assert {d.reason for d in dropped} == {"원문에 없는 이름"} and len(dropped) == 3
+
+
+def test_disposal_is_read_from_source_not_from_llm_nulls():
+    # LLM이 기초 값을 옮겨도 원문 기말 칸이 모두 '-'이면 보유하지 않는 것이다
+    src = INVEST + "처분회사 | 비상장 | 2012.02.28 | 경영참여 | 1 | 20,684 | 100 | 3,265 | -20,684 | -3,265 | - | - | - | - | 1,000 | 10\n"
+    _, dropped = validate_investments([InvestmentRow(name="처분회사", shares=20684, ratio=100, book_value=3265)], src)
+    assert dropped == [Dropped("investment", "처분회사", "기말 보유 없음")]
+
+
+AFFIL = (
+    "상장여부 | 회사수 | 기업명 | 법인등록번호\n"
+    "상장 | 18 | 삼성물산(주) | 1101110015762\n"
+    "신한은행 | 202-81-02637\n"
+    "상장여부 | 번호 | 회사명 | 소재국\n"
+    "비상장 | 1 | SAMOO AUSTIN INC | USA\n"
+    "SK AX Beijing Co., Ltd. | -\n"
+    "아메리카신한은행 | 해외현지법인\n"
+)
+
+
+def test_affiliate_name_must_be_the_company_column():
+    rows = [AffiliateRow(name=n) for n in ("삼성물산(주)", "상장", "회사명", "USA")]
+    kept, dropped = validate_affiliates(rows, AFFIL)
+    assert [r.name for r in kept] == ["삼성물산(주)"] and {d.name for d in dropped} == {"상장", "회사명", "USA"}
+
+
+def test_affiliate_domestic_flag_comes_from_registration_number():
+    names = ["삼성물산(주)", "신한은행", "SAMOO AUSTIN INC", "SK AX Beijing Co., Ltd.", "아메리카신한은행"]
+    kept, _ = validate_affiliates([AffiliateRow(name=n, domestic=True) for n in names], AFFIL)
+    assert {r.name: r.domestic for r in kept} == {
+        "삼성물산(주)": True, "신한은행": True, "SAMOO AUSTIN INC": False, "SK AX Beijing Co., Ltd.": False, "아메리카신한은행": False,
+    }
+
+
+SUMMARY = "기업집단의 명칭 | 계열회사의 수\n상장 | 비상장 | 계\n에스케이 | 20 | 731 | 751\n"
+
+
+def test_group_name_must_be_a_summary_cell():
+    from app.kg.validate import validate_group_name
+
+    assert validate_group_name("SK", SUMMARY) == ("SK", [])  # SK와 에스케이는 같은 기업집단 키
+    assert validate_group_name("삼성", SUMMARY) == (None, [Dropped("group", "삼성", "원문에 없는 이름")])
+    assert validate_group_name(None, SUMMARY) == (None, [])

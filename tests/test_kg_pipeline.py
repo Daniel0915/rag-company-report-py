@@ -8,12 +8,15 @@ from app.watchlist import WatchedCompany
 
 FNF = WatchedCompany("F&F", "01568413", "383220")
 
-XML = """<DOCUMENT><BODY>
-<TITLE ATOC="Y">IX. 계열회사 등에 관한 사항</TITLE><P>기업집단의 명칭 F&amp;F 계열회사 21</P>
+_INVEST_ROW = "".join(f"<TD>{c}</TD>" for c in
+    ["에프앤에프차이나", "비상장", "2005.08.03", "경영참여", "1,121", "-", "100", "4,682", "-", "-", "-", "-", "100.00", "4,682", "488,109", "26,348"])
+XML = f"""<DOCUMENT><BODY>
+<TITLE ATOC="Y">IX. 계열회사 등에 관한 사항</TITLE>
+<TABLE><TR><TD>기업집단의 명칭</TD><TD>계열회사의 수</TD></TR><TR><TD>F&amp;F</TD><TD>21</TD></TR></TABLE>
 <TITLE ATOC="Y">2. 계열회사 현황(상세)</TITLE>
-<TABLE><TR><TD>상장여부</TD><TD>기업명</TD></TR><TR><TD>상장</TD><TD>(주)에프앤에프홀딩스</TD></TR></TABLE>
+<TABLE><TR><TD>상장여부</TD><TD>기업명</TD><TD>법인등록번호</TD></TR><TR><TD>상장</TD><TD>(주)에프앤에프홀딩스</TD><TD>110111-0126783</TD></TR></TABLE>
 <TITLE ATOC="Y">3. 타법인출자 현황(상세)</TITLE>
-<TABLE><TR><TD>법인명</TD><TD>지분율</TD></TR><TR><TD>에프앤에프차이나</TD><TD>100.00</TD></TR></TABLE>
+<TABLE><TR><TD>법인명</TD><TD>지분율</TD></TR><TR>{_INVEST_ROW}</TR></TABLE>
 </BODY></DOCUMENT>"""
 
 
@@ -105,3 +108,10 @@ def test_other_dart_errors_fail_without_fallback():
 
     run, store = _run(dart=Boom(), store=FakeStore(reports=["R2", "R1"]))
     assert run.status == "failed" and store.writes == []
+
+
+def test_group_name_not_in_summary_is_not_written():
+    llm = FakeLlm(group={"group_name": "삼성", "as_of": "2025-12-31", "affiliates": [{"name": "(주)에프앤에프홀딩스"}]})
+    run, store = _run(llm=llm)
+    assert store.writes[0][2].group_name is None
+    assert Dropped("group", "삼성", "원문에 없는 이름") in run.dropped

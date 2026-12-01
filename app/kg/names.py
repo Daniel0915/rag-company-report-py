@@ -36,8 +36,13 @@ def name_key(name: str) -> str:
     return _NOISE.sub("", _CORP_MARKERS.sub("", clean_name(name))).lower()
 
 
+# 같은 기업집단을 보고서마다 영문·한글로 다르게 적는다(SK하이닉스 "에스케이", LG전자 "LG").
+_GROUP_ALIASES = {"sk": "에스케이", "엘지": "lg", "ls": "엘에스", "에이치디현대": "hd현대", "케이비금융": "kb금융", "naver": "네이버"}
+
+
 def group_key(name: str) -> str:
-    return _GROUP_SUFFIX.sub("", name_key(name))
+    key = _GROUP_SUFFIX.sub("", name_key(name))
+    return _GROUP_ALIASES.get(key, key)
 
 
 _BY_KEY: dict[str, str] = {

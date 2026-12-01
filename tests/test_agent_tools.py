@@ -280,3 +280,19 @@ def test_agent_prompt_sends_past_or_specific_report_questions_to_search():
 
     rule = next(line for line in AGENT_SYSTEM_PROMPT.splitlines() if "query_ownership_graph를 쓰고" in line)
     assert "최신 사업보고서" in rule and "search_disclosures" in rule and "기초" in rule
+
+
+def test_graph_schema_explains_domestic_affiliates():
+    # 요약표 계열사 수는 회사마다 해외 법인 포함 여부가 달라, 국내 여부를 따로 세게 한다
+    from app.agent.tools import GRAPH_SCHEMA_TEXT
+
+    assert "domestic" in GRAPH_SCHEMA_TEXT
+    d = _tool(fake_ctx(), "query_ownership_graph").description
+    assert "m.domestic" in d
+
+
+def test_same_group_example_counts_the_company_itself():
+    # 한 MATCH 패턴 안에서는 같은 관계를 두 번 쓸 수 없어 자기 자신이 빠진다. 두 MATCH로 나눠야 한다
+    d = _tool(fake_ctx(), "query_ownership_graph").description
+    line = next(l for l in d.splitlines() if "같은 기업집단" in l)
+    assert line.count("MATCH") == 2
