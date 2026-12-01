@@ -102,8 +102,8 @@ def fake_ctx(**over):
     return ToolContext(**base)
 
 
-def _tool(ctx, name):
-    return next(s for s in build_tools(ctx) if s.name == name)
+def _tool(ctx, name, question=""):
+    return next(s for s in build_tools(ctx, question) if s.name == name)
 
 
 def test_build_tools_names_and_schemas():
@@ -296,3 +296,51 @@ def test_same_group_example_counts_the_company_itself():
     d = _tool(fake_ctx(), "query_ownership_graph").description
     line = next(l for l in d.splitlines() if "같은 기업집단" in l)
     assert line.count("MATCH") == 2
+
+
+class SnapshotGraph(FakeGraph):
+    """그래프 기준일 조회에는 as_of를, 그 밖의 쿼리에는 주어진 결과를 돌려준다."""
+
+    def __init__(self, as_of="2025-12-31", result="- n=1"):
+        super().__init__(result)
+        self.as_of = as_of
+
+    def run_read_only_query(self, cypher, max_rows=None, timeout=None):
+        if "max(r.as_of)" in cypher:
+            return f"- as_of={self.as_of}" if self.as_of else None
+        return super().run_read_only_query(cypher, max_rows, timeout)
+
+
+Q_PAST = "2024년 12월 말 기준 사업보고서에서 삼성에스디아이의 Tianjin 법인 지분율은?"
+
+
+def test_graph_refuses_question_about_an_earlier_report_year():
+    # q0002: 그래프(2025년 말 기준)로 2024년 보고서 질문에 답하려다 "관계 없음"으로 단정했다
+    graph = SnapshotGraph()
+    r = _tool(fake_ctx(graph=graph), "query_ownership_graph", Q_PAST).run(
+        {"cypher": "MATCH (a)-[r:OWNS]->(b) RETURN a.name"}
+    )
+    assert not r.ok
+    assert "2024" in r.text and "2025-12-31" in r.text and "search_disclosures" in r.text
+    assert graph.queries == []
+
+
+def test_graph_allows_question_about_the_snapshot_year_or_no_year():
+    for question in ("2025년 말 기준 삼성물산의 삼성전자 지분율은?", "삼성물산이 지분을 가진 계열사는?", ""):
+        r = _tool(fake_ctx(graph=SnapshotGraph()), "query_ownership_graph", question).run(
+            {"cypher": "MATCH (n) RETURN n"}
+        )
+        assert r.ok, question
+
+
+def test_graph_without_snapshot_does_not_block():
+    r = _tool(fake_ctx(graph=SnapshotGraph(as_of=None)), "query_ownership_graph", Q_PAST).run(
+        {"cypher": "MATCH (n) RETURN n"}
+    )
+    assert r.ok
+
+
+def test_empty_graph_result_says_absence_is_not_evidence():
+    r = _tool(fake_ctx(graph=FakeGraph(None)), "query_ownership_graph").run({"cypher": "MATCH (n) RETURN n"})
+    assert r.ok and "결과 없음" in r.text
+    assert "워치리스트" in r.text and "search_disclosures" in r.text

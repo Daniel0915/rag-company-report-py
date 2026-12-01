@@ -126,7 +126,7 @@ def test_agent_injection_is_blocked_without_running(monkeypatch):
 def test_agent_advice_passes_rule_and_adds_note(monkeypatch):
     seen = {}
     monkeypatch.setattr(service_module, "open_tool_context", lambda s, c: (object(), lambda: None))
-    monkeypatch.setattr(service_module, "build_tools", lambda ctx: [])
+    monkeypatch.setattr(service_module, "build_tools", lambda ctx, question="": [])
 
     def fake_loop(model, executor, system_prompt, question):
         seen["prompt"] = system_prompt

@@ -61,7 +61,7 @@ class AgentService:
         ctx, close = open_tool_context(self._settings, corp_code)
         pool = open_external_pool(self._settings) if scope else None
         try:
-            specs = build_tools(ctx)
+            specs = build_tools(ctx, question)
             if pool is not None and scope is not None:
                 specs += build_external_tools(pool, scope, secrets_of(self._settings), krx_auth=krx_auth)
             executor = ToolExecutor(specs, max_calls=self._settings.agent_max_tool_calls)

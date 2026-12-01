@@ -102,7 +102,7 @@ def test_agent_run_local_uses_tool_loop(monkeypatch):
     monkeypatch.setattr(
         service_module, "open_tool_context", lambda s, c: (object(), lambda: closed.append(1))
     )
-    monkeypatch.setattr(service_module, "build_tools", lambda ctx: [])
+    monkeypatch.setattr(service_module, "build_tools", lambda ctx, question="": [])
     captured = {}
 
     def fake_loop(model, executor, system_prompt, question):
@@ -128,7 +128,7 @@ def test_agent_run_closes_context_on_error(monkeypatch):
     monkeypatch.setattr(
         service_module, "open_tool_context", lambda s, c: (object(), lambda: closed.append(1))
     )
-    monkeypatch.setattr(service_module, "build_tools", lambda ctx: [])
+    monkeypatch.setattr(service_module, "build_tools", lambda ctx, question="": [])
     monkeypatch.setattr(service_module, "run_tool_loop", MagicMock(side_effect=RuntimeError("x")))
     try:
         _service().run("q", CORP, None)
@@ -160,7 +160,7 @@ def test_agent_run_deepseek_uses_openai_step_model(monkeypatch):
 
     monkeypatch.setattr(service_module, "run_tool_loop", fake_loop)
     monkeypatch.setattr(service_module, "open_tool_context", lambda s, c: (MagicMock(), lambda: None))
-    monkeypatch.setattr(service_module, "build_tools", lambda ctx: [])
+    monkeypatch.setattr(service_module, "build_tools", lambda ctx, question="": [])
     chat = MagicMock()
     svc = AgentService(_settings(), chat, MagicMock())
 
@@ -178,7 +178,7 @@ def _named_specs(names):
 def _wire_loop(monkeypatch, loop=None):
     seen = {}
     monkeypatch.setattr(service_module, "open_tool_context", lambda s, c: (object(), lambda: None))
-    monkeypatch.setattr(service_module, "build_tools", lambda ctx: _named_specs(TOOL_NAMES))
+    monkeypatch.setattr(service_module, "build_tools", lambda ctx, question="": _named_specs(TOOL_NAMES))
 
     def fake_loop(model, executor, system_prompt, question):
         seen["names"] = list(executor._specs)
@@ -254,3 +254,12 @@ def test_prompt_with_external_adds_rules():
     for needle in ["krx_stock_price", "dart_dividend", "dart_financial_index", "31일"]:
         assert needle in p
     assert "주가, 업계 동향" not in p
+
+
+def test_tools_receive_the_question_so_the_graph_can_refuse_past_years(monkeypatch):
+    got = {}
+    monkeypatch.setattr(service_module, "run_tool_loop", lambda *a: LoopResult("답", None))
+    monkeypatch.setattr(service_module, "open_tool_context", lambda s, c: (object(), lambda: None))
+    monkeypatch.setattr(service_module, "build_tools", lambda ctx, question="": got.setdefault("q", question) and [])
+    _service(external=False).run("2024년 사업보고서 기준 지분율은?", CORP, None)
+    assert got["q"] == "2024년 사업보고서 기준 지분율은?"

@@ -187,10 +187,43 @@ GRAPH_MAX_ROWS = 200
 GRAPH_TIMEOUT_SECONDS = 10
 
 
-def _query_ownership_graph(ctx: ToolContext, args: dict) -> ToolResult:
+_YEAR = re.compile(r"(20\d{2})\s*(?:년|[./-]\s*\d{1,2})")
+_AS_OF = re.compile(r"(20\d{2})-\d{2}-\d{2}")
+GRAPH_EMPTY = (
+    f"{NO_RESULT}. 그래프에 없다고 관계가 없다는 뜻은 아닙니다. 그래프는 워치리스트 기업이 최신 사업보고서 1건에 "
+    "적은 출자·계열만 담습니다. 워치리스트 밖 회사의 출자나 다른 시점은 search_disclosures로 원문을 확인하세요."
+)
+
+
+def _graph_as_of(ctx: ToolContext) -> str | None:
+    """대상 기업 출자 관계의 기준일(최신 사업보고서 기말). 없거나 조회에 실패하면 None."""
+    try:
+        text = ctx.graph.run_read_only_query(
+            f"MATCH (:Company {{corp_code:'{ctx.corp_code}'}})-[r:OWNS]->() RETURN max(r.as_of) AS as_of"
+        )
+    except Exception:  # noqa: BLE001 - 기준일을 모르면 막지 않고 원래 쿼리를 실행한다
+        return None
+    match = _AS_OF.search(text or "")
+    return match.group(0) if match else None
+
+
+def _earlier_years(question: str, as_of: str) -> list[int]:
+    snapshot_year = int(as_of[:4])
+    return sorted({int(y) for y in _YEAR.findall(question) if int(y) < snapshot_year})
+
+
+def _query_ownership_graph(ctx: ToolContext, args: dict, question: str = "") -> ToolResult:
     cypher = args["cypher"].strip()
     if WRITE_CLAUSE.search(cypher):
         return _fail("읽기 전용 MATCH 쿼리만 허용됩니다")
+    as_of = _graph_as_of(ctx) if _YEAR.search(question) else None
+    years = _earlier_years(question, as_of) if as_of else []
+    if years:
+        listed = ", ".join(f"{y}년" for y in years)
+        return _fail(
+            f"질문이 {listed} 기준을 묻습니다. 관계 그래프는 {as_of} 기준(최신 사업보고서 1건)만 담으므로 이 질문에 쓸 수 없습니다. "
+            "search_disclosures로 그 연도 보고서의 타법인출자 현황·계열회사 현황 원문을 찾으세요."
+        )
     try:
         with flow.step("cypher", "neo4j", "Cypher 실행", detail={"Cypher": cypher}):
             result = ctx.graph.run_read_only_query(
@@ -199,7 +232,7 @@ def _query_ownership_graph(ctx: ToolContext, args: dict) -> ToolResult:
     except Exception as e:  # noqa: BLE001 - 잘못된 Cypher는 모델이 고칠 수 있게 오류 첫 줄까지 돌려준다
         first_line = (str(e).strip().splitlines() or [""])[0][:200]
         return _fail(f"그래프 쿼리 실패: {type(e).__name__}: {first_line}")
-    return ToolResult.of(True, result if result is not None else NO_RESULT)
+    return ToolResult.of(True, result if result is not None else GRAPH_EMPTY)
 
 
 def _calculate(args: dict) -> ToolResult:
@@ -237,7 +270,7 @@ _CORP_CODE_PROP = {
 }
 
 
-def build_tools(ctx: ToolContext) -> list[ToolSpec]:
+def build_tools(ctx: ToolContext, question: str = "") -> list[ToolSpec]:
     return [
         ToolSpec(
             "search_disclosures",
@@ -311,7 +344,7 @@ def build_tools(ctx: ToolContext) -> list[ToolSpec]:
             f"- 같은 기업집단 계열사 수(국내·전체): MATCH (:Company {{corp_code:'{ctx.corp_code}'}})-[:MEMBER_OF]->(g) "
             "MATCH (g)<-[m:MEMBER_OF]-(c) RETURN g.name, count(CASE WHEN m.domestic THEN 1 END) AS domestic, count(c) AS total",
             _schema({"cypher": {"type": "string", "description": "읽기 전용 Cypher 쿼리"}}, ["cypher"]),
-            lambda args: _query_ownership_graph(ctx, args),
+            lambda args: _query_ownership_graph(ctx, args, question),
         ),
         ToolSpec(
             "calculate",
