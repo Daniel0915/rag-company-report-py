@@ -211,7 +211,11 @@ graph LR
     Report -->|FILED_BY| Company["Company<br/>corp_code · name · stock_code"]
     Media["Media<br/>name"] -->|PUBLISHED| Article["Article<br/>url · title · published_date"]
     Article -->|ABOUT| Company
+    Company -->|"OWNS<br/>ratio · shares · book_value<br/>share_class · as_of · rcept_no"| Company2["Company<br/>워치리스트 밖은 name_key만"]
+    Company -->|"MEMBER_OF<br/>listed · domestic<br/>as_of · rcept_nos"| Group["BusinessGroup<br/>name · name_key"]
 ```
+
+`OWNS`와 `MEMBER_OF`는 공시 수집과 따로 `extract-graph` 명령이 사업보고서 표에서 추출합니다. [기업 관계 추출](guide/rag.md#기업-관계-추출)
 
 ## 평가 파이프라인
 
@@ -219,7 +223,7 @@ graph LR
 
 ```mermaid
 flowchart LR
-    ds["eval/dataset.yaml<br/>64문항"] --> run["app.eval.runner"]
+    ds["eval/dataset.yaml<br/>72문항"] --> run["app.eval.runner"]
     run -->|"agent 없음"| chat["CompanyChatService<br/>retrieve → answer"]
     run -->|"--agent"| ag["AgentService"]
     chat --> rule["규칙 채점 (metrics.py)<br/>검색 적중 · 사실 포함<br/>거절 · 근거 없는 숫자"]

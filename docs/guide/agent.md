@@ -32,7 +32,7 @@ flowchart TD
 | `search_disclosures` | Neo4j 벡터 인덱스 | 공시·뉴스 청크 검색. `doc_type=NEWS`는 뉴스만 검색 | Ollama `bge-m3` |
 | `get_financials` | DART API | 주요 계정(매출, 영업이익, 순이익) | DART API 키 |
 | `list_recent_disclosures` | Neo4j 그래프 | 최근 공시 목록 (기간·유형·개수) | - |
-| `query_ownership_graph` | Neo4j 그래프 | 읽기 전용 Cypher (최대 200행, 10초) | - |
+| `query_ownership_graph` | Neo4j 그래프 | 읽기 전용 Cypher (최대 200행, 10초). 공시 제출인, 기업 간 출자(`OWNS`), 계열 소속(`MEMBER_OF`) 조회. 질문 연도가 그래프 기준일보다 이르면 거절 | - |
 | `calculate` | - | 사칙연산과 괄호 | - |
 | `web_search` | Tavily | 공시에 없는 정보 | Tavily API 키 |
 | `dart_largest_shareholder` | 외부 MCP · `opendart-mcp` | 최대주주·특수관계인 지분 | DART API 키 |
