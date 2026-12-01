@@ -86,6 +86,17 @@ uv run python -m app.eval compare eval/runs/A.json eval/runs/B.json
 
 프로젝트의 평가 기록은 [RAG 품질 개선 이력](../rag-quality-history.md)에서 확인합니다.
 
+## 기업 관계 그래프 채점
+
+```bash
+uv run python -m app.eval kg-score
+```
+
+- LLM을 부르지 않고, 현재 Neo4j의 관계 그래프를 `eval/kg_gold.yaml`과 비교합니다.
+- 정답은 워치리스트 기업 간 출자 10개와 같은 기업집단 쌍 15개입니다. 출자·계열의 정밀도·재현율과 지분율 일치율을 출력합니다.
+- 관계 질문 8개는 정답셋(`eval/dataset.yaml`)에 들어 있습니다. 정답셋은 모두 72문항입니다.
+- 측정 결과와 검증 범위는 [기업 관계 추출](rag.md#측정-결과와-검증-범위)에 있습니다.
+
 ## 지표
 
 | 지표 | 뜻 |

@@ -147,3 +147,21 @@ flowchart LR
 | 상태 조회 | `uv run python -m app.ingest status`. 마지막 실행 시각과 성공일, 재시도 대기 건수와 중단 목록을 확인합니다 |
 
 일별 로그는 30일간 보관합니다. 로그와 알림에서 DART API 키를 가립니다.
+
+## 5) 기업 관계 그래프 만들기
+
+공시 수집을 마친 뒤 사업보고서 표에서 기업 간 출자·계열 관계를 뽑습니다. 주간 배치와 따로 손으로 실행합니다.
+
+```bash
+uv run python -m app.ingest extract-graph --dry-run   # Neo4j에 쓰지 않고 추출·검증 결과만 확인
+uv run python -m app.ingest extract-graph             # 워치리스트 전체 추출·저장
+uv run python -m app.eval kg-score                    # 정답과 비교
+```
+
+| 옵션 | 동작 |
+| --- | --- |
+| `--corp CODE [CODE ...]` | 지정한 기업만 추출합니다. 기본은 워치리스트 전체입니다 |
+| `--dry-run` | Neo4j에 쓰지 않습니다 |
+| `--out PATH` | 실행 결과 JSON 위치입니다. 기본은 `logs/kg/<시각>.json`입니다 |
+
+추출 방식과 검증 규칙은 [기업 관계 추출](rag.md#기업-관계-추출)에 있습니다.
