@@ -203,7 +203,7 @@ flowchart LR
 
 ## Neo4j 그래프 모델
 
-Text2Cypher와 `query_ownership_graph` 도구가 이 스키마로 Cypher를 씁니다. 쓰기 구문(`CREATE`, `MERGE`, `DELETE` 등)은 실행 전에 막습니다.
+Text2Cypher와 `query_ownership_graph` 도구는 이 스키마를 바탕으로 Cypher 쿼리를 처리합니다. `CREATE`, `MERGE`, `DELETE` 같은 쓰기 구문은 실행 전에 차단합니다.
 
 ```mermaid
 graph LR
@@ -215,7 +215,7 @@ graph LR
     Company -->|"MEMBER_OF<br/>listed · domestic<br/>as_of · rcept_nos"| Group["BusinessGroup<br/>name · name_key"]
 ```
 
-`OWNS`와 `MEMBER_OF`는 공시 수집과 따로 `extract-graph` 명령이 사업보고서 표에서 추출합니다. [기업 관계 추출](guide/rag.md#기업-관계-추출)
+`extract-graph` 명령은 공시 수집과 별도로 실행하며, 사업보고서 표에서 `OWNS`와 `MEMBER_OF` 관계를 추출합니다. [기업 관계 추출](guide/rag.md#기업-관계-추출)
 
 ## 평가 파이프라인
 
