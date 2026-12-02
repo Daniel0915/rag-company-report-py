@@ -44,8 +44,28 @@ def _build_index() -> dict[str, tuple[str, bool]]:
 
 
 _INDEX = _build_index()
-# 뒤에 붙어도 되는 조사. 조사 뒤에 한글이 더 이어지면("삼성바이오에피스") 다른 단어로 본다.
-_PARTICLES = "이랑|이나|이고|이며|에서|에게|으로|까지|부터|보다|처럼|하고|은요|는요|이요|랑|과|와|이|가|은|는|을|를|의|도|만|에|로|요"
+
+
+def _spaced_prefixes() -> dict[str, list[str]]:
+    """시장 별칭 → 같은 회사의 더 긴 이름에서 별칭 앞에 오는 부분("하이닉스" → "sk", "에스케이").
+    "SK 하이닉스"처럼 띄어 쓴 공식 이름의 뒷부분만 바꿔 "SK SK하이닉스"가 되는 것을 막는다."""
+    prefixes: dict[str, list[str]] = {}
+    for alias, (code, rewrite) in _INDEX.items():
+        if rewrite:
+            prefixes[alias] = [
+                name[: -len(alias)] for name, (other, _) in _INDEX.items()
+                if other == code and name != alias and name.endswith(alias)
+            ]
+    return prefixes
+
+
+_PREFIXES = _spaced_prefixes()
+# 뒤에 붙어도 되는 조사. 조사 뒤에 한글이 더 이어지면("삼성바이오에피스") 다른 단어로 본다. 긴 것부터 맞춘다.
+_PARTICLES = "|".join(sorted(
+    "이랑은 이랑도 이에요 입니다 에서는 에서도 이랑 이나 이고 이며 이야 에서 에게 에는 으로 까지 부터 보다 처럼 하고 "
+    "한테 만큼 은요 는요 이요 랑 과 와 이 가 은 는 을 를 의 도 만 에 로 요 야".split(),
+    key=len, reverse=True,
+))
 _NAMES = "|".join(re.escape(n) for n in sorted(_INDEX, key=len, reverse=True))
 _PATTERN = re.compile(
     rf"(?<![가-힣A-Za-z0-9])({_NAMES})(?=$|[^가-힣A-Za-z0-9]|(?:{_PARTICLES})(?![가-힣]))",
@@ -58,11 +78,15 @@ def resolve(text: str) -> tuple[str, list[WatchedCompany]]:
     mentioned: list[WatchedCompany] = []
 
     def replace(match: re.Match) -> str:
-        code, rewrite = _INDEX[match.group(1).lower()]
+        alias = match.group(1).lower()
+        code, rewrite = _INDEX[alias]
         company = find(code)
         if company not in mentioned:
             mentioned.append(company)
-        return company.name if rewrite else match.group(1)
+        before = text[: match.start()].rstrip(" -").lower()
+        if not rewrite or any(before.endswith(p) for p in _PREFIXES[alias]):
+            return match.group(1)
+        return company.name
 
     return _PATTERN.sub(replace, text), mentioned
 

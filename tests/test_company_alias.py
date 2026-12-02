@@ -38,3 +38,12 @@ def test_no_alias_maps_to_two_companies():
 def test_disclosure_spellings_are_kept_but_counted():
     text = "삼성생명보험이랑 KB금융지주, 네이버"
     assert resolve(text) == (text, [find("00126256"), find("00688996"), find("00266961")])
+
+def test_spaced_official_name_is_not_double_prefixed():
+    for text in ["SK 하이닉스 매출", "SK-하이닉스 매출", "에스케이 하이닉스 매출", "LG 엔솔 배터리", "HD 현대중공업 수주", "현대 모비스 실적"]:
+        assert normalize(text) == text
+    assert _codes("SK 하이닉스 매출") == ["00164779"]
+
+def test_common_particle_combinations_are_replaced():
+    for suffix in ["에서는", "에서도", "이랑은", "에는", "한테", "만큼", "이야?", "이에요"]:
+        assert normalize(f"삼전{suffix}") == f"삼성전자{suffix}"
