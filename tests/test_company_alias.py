@@ -1,4 +1,5 @@
 from app.company_alias import MARKET_ALIASES, normalize, resolve
+from app.watchlist import find
 
 def _codes(text):
     return [c.corp_code for c in resolve(text)[1]]
@@ -10,7 +11,7 @@ def test_alias_with_particle_is_replaced():
 
 def test_official_name_is_not_double_replaced():
     assert normalize("SK하이닉스 매출") == "SK하이닉스 매출"
-    assert normalize("에스케이하이닉스 매출") == "SK하이닉스 매출"
+    assert normalize("에스케이하이닉스 매출") == "에스케이하이닉스 매출"
     assert _codes("SK하이닉스와 하이닉스") == ["00164779"]
 
 def test_longer_names_are_not_rewritten():
@@ -33,3 +34,7 @@ def test_no_alias_maps_to_two_companies():
     for code, aliases in MARKET_ALIASES.items():
         for a in aliases:
             assert seen.setdefault(a.lower(), code) == code
+
+def test_disclosure_spellings_are_kept_but_counted():
+    text = "삼성생명보험이랑 KB금융지주, 네이버"
+    assert resolve(text) == (text, [find("00126256"), find("00688996"), find("00266961")])

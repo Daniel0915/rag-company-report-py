@@ -278,3 +278,26 @@ def test_agent_chat_normalizes_rewritten_question():
     _stub_run(svc, [])
     svc.chat("그럼 매출은?", CORP, [ChatTurnDto(role="user", content="하닉")], "claude")
     svc.run.assert_called_once_with("SK하이닉스 매출", CORP, "claude", advice=False)
+
+
+def test_prompt_lists_other_companies():
+    from app.watchlist import find
+    p = build_agent_system_prompt("SK하이닉스", "00164779", date(2026, 12, 2), others=[find(CORP)])
+    assert "질문에 언급된 다른 기업: 삼성전자(corp_code=00126380)" in p
+
+
+def test_prompt_without_others_has_no_memo():
+    assert "질문에 언급된 다른 기업" not in build_agent_system_prompt("삼성전자", CORP, date(2026, 12, 2))
+
+
+def test_run_memo_lists_only_other_companies(monkeypatch):
+    captured = {}
+
+    def fake_claude(question, system_prompt, corp_code, settings):
+        captured["prompt"] = system_prompt
+        return ClaudeAgentResult("답", [])
+
+    monkeypatch.setattr(service_module, "run_claude_agent", fake_claude)
+    _service().run("삼성전자와 SK하이닉스 지분 관계", CORP, "claude")
+    assert "SK하이닉스(corp_code=00164779)" in captured["prompt"]
+    assert "삼성전자(corp_code=00126380)" not in captured["prompt"]

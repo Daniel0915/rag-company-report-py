@@ -1,9 +1,11 @@
 """에이전트 시스템 프롬프트. 도구 우선순위는 학습 가중치가 아니라 이 규칙으로 조절한다."""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 
 from app.guardrails.guard import ADVICE_RULE, UNTRUSTED_RULE
+from app.watchlist import WatchedCompany
 
 AGENT_SYSTEM_PROMPT = """당신은 상장사 공시를 근거로 답하는 분석 어시스턴트입니다.
 현재 기업: {corp_name} (corp_code={corp_code}). 오늘 날짜: {today}.
@@ -34,7 +36,7 @@ _KRX_AUTH_RULE = (
 
 def build_agent_system_prompt(
     corp_name: str, corp_code: str, today: date, external: bool = False, *, krx_auth: bool = False,
-    advice: bool = False,
+    advice: bool = False, others: Sequence[WatchedCompany] = (),
 ) -> str:
     """사용 가능한 외부 MCP 도구에 맞춰 도구 사용 규칙을 추가한다."""
     prompt = AGENT_SYSTEM_PROMPT.format(
@@ -44,6 +46,9 @@ def build_agent_system_prompt(
         prompt = prompt.replace(_WEB_RULE, _WEB_RULE_EXTERNAL) + _EXTERNAL_RULES
         if krx_auth:
             prompt += _KRX_AUTH_RULE
+    if others:
+        listed = ", ".join(f"{c.name}(corp_code={c.corp_code})" for c in others)
+        prompt += f"질문에 언급된 다른 기업: {listed}. 이 기업을 조회할 때는 도구의 corp_code에 이 값을 넣으세요.\n"
     if advice:
         prompt += ADVICE_RULE + "\n"
     return prompt

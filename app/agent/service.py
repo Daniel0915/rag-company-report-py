@@ -16,7 +16,7 @@ from app.agent.mcp_pool import open_external_pool, secrets_of
 from app.agent.prompts import build_agent_system_prompt
 from app.agent.tools import build_tools
 from app.agent.trace import ToolCallRecord
-from app.company_alias import normalize
+from app.company_alias import normalize, resolve
 from app.config import Settings
 from app.llm.ollama import OllamaClient
 from app.models import ChatResponse, ChatTurnDto, SourceItem, ToolCallTrace
@@ -47,7 +47,7 @@ class AgentService:
         krx_auth = scope is not None and self._settings.krx_auth_configured
         system_prompt = build_agent_system_prompt(
             company.name if company else corp_code, corp_code, date.today(), external=scope is not None, krx_auth=krx_auth,
-            advice=advice,
+            advice=advice, others=[c for c in resolve(question)[1] if c.corp_code != corp_code],
         )
         llm = _normalize_provider(provider)
         if llm == "claude":

@@ -29,12 +29,16 @@ MARKET_ALIASES: dict[str, list[str]] = {
 }
 
 
-def _build_index() -> dict[str, str]:
-    index: dict[str, str] = {}
+def _build_index() -> dict[str, tuple[str, bool]]:
+    """이름(소문자) → (corp_code, 공식 이름으로 바꿀지). 공식 이름과 공시식 표기("삼성생명보험", "KB금융지주")는
+    공시 원문에 그대로 적히는 말이라 바꾸지 않고 언급으로만 센다. 시장 별칭만 바꾼다."""
+    index: dict[str, tuple[str, bool]] = {}
     for company in WATCHLIST:
         code = company.corp_code
-        for name in [company.name, *WATCHLIST_ALIASES.get(code, []), *MARKET_ALIASES.get(code, [])]:
-            if index.setdefault(name.lower(), code) != code:
+        names = [(n, False) for n in [company.name, *WATCHLIST_ALIASES.get(code, [])]]
+        names += [(n, True) for n in MARKET_ALIASES.get(code, [])]
+        for name, rewrite in names:
+            if index.setdefault(name.lower(), (code, rewrite))[0] != code:
                 raise ValueError(f"모호한 별칭: {name}")
     return index
 
@@ -50,14 +54,15 @@ _PATTERN = re.compile(
 
 
 def resolve(text: str) -> tuple[str, list[WatchedCompany]]:
-    """별칭을 공식 이름으로 바꾼 문장과, 언급된 워치리스트 기업(등장 순, 중복 없음)."""
+    """시장 별칭을 공식 이름으로 바꾼 문장과, 언급된 워치리스트 기업(등장 순, 중복 없음)."""
     mentioned: list[WatchedCompany] = []
 
     def replace(match: re.Match) -> str:
-        company = find(_INDEX[match.group(1).lower()])
+        code, rewrite = _INDEX[match.group(1).lower()]
+        company = find(code)
         if company not in mentioned:
             mentioned.append(company)
-        return company.name
+        return company.name if rewrite else match.group(1)
 
     return _PATTERN.sub(replace, text), mentioned
 
