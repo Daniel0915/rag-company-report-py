@@ -136,3 +136,9 @@ def test_deepseek_without_client_fails_clearly():
         assert "DeepSeek" in str(exc)
     else:
         raise AssertionError("DeepSeek 클라이언트 없이 성공하면 안 된다")
+
+
+def test_chat_searches_with_official_name():
+    service, registry = _service(_docs())
+    service.chat("삼전 매출?", "00126380", 6, [], "local")
+    assert registry.calls[-1]["query"] == "삼성전자 매출?"

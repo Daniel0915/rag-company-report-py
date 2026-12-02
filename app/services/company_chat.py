@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from app import flow
+from app.company_alias import normalize
 from app.guardrails.guard import (
     ADVICE_RULE,
     BLOCK_MESSAGE,
@@ -161,7 +162,8 @@ class CompanyChatService:
             if verdict.kind == "blocked":
                 return ChatResponse(answer=BLOCK_MESSAGE, sources=[])
             advice = verdict.kind == "advice"
-            search_query = self.rewrite_query(question, history, llm) if history else question
+            question = normalize(question)
+            search_query = normalize(self.rewrite_query(question, history, llm)) if history else question
             # 다시 쓴 질문은 Text2Cypher에도 들어가므로 한 번 더 본다
             if self._guardrails and history and check_input(search_query).kind == "blocked":
                 return ChatResponse(answer=BLOCK_MESSAGE, sources=[])

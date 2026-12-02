@@ -16,6 +16,7 @@ from app.agent.mcp_pool import open_external_pool, secrets_of
 from app.agent.prompts import build_agent_system_prompt
 from app.agent.tools import build_tools
 from app.agent.trace import ToolCallRecord
+from app.company_alias import normalize
 from app.config import Settings
 from app.llm.ollama import OllamaClient
 from app.models import ChatResponse, ChatTurnDto, SourceItem, ToolCallTrace
@@ -89,7 +90,8 @@ class AgentService:
             if verdict.kind == "blocked":
                 return ChatResponse(answer=BLOCK_MESSAGE, sources=[], toolCalls=[])
             advice = verdict.kind == "advice"
-            agent_question = self._chat.rewrite_query(question, history, llm) if history else question
+            question = normalize(question)
+            agent_question = normalize(self._chat.rewrite_query(question, history, llm)) if history else question
             # 다시 쓴 질문이 에이전트의 실제 입력이 된다. 대화 기록을 거쳐 들어온 지시도 여기서 막는다.
             if enabled and history and check_input(agent_question).kind == "blocked":
                 return ChatResponse(answer=BLOCK_MESSAGE, sources=[], toolCalls=[])

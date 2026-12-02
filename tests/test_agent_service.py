@@ -263,3 +263,18 @@ def test_tools_receive_the_question_so_the_graph_can_refuse_past_years(monkeypat
     monkeypatch.setattr(service_module, "build_tools", lambda ctx, question="": got.setdefault("q", question) and [])
     _service(external=False).run("2024년 사업보고서 기준 지분율은?", CORP, None)
     assert got["q"] == "2024년 사업보고서 기준 지분율은?"
+
+
+def test_agent_chat_normalizes_question():
+    svc = _service()
+    _stub_run(svc, [])
+    svc.chat("삼전 매출", CORP, [], None)
+    svc.run.assert_called_once_with("삼성전자 매출", CORP, None, advice=False)
+
+
+def test_agent_chat_normalizes_rewritten_question():
+    svc = _service()
+    svc._chat.rewrite_query.return_value = "하닉 매출"
+    _stub_run(svc, [])
+    svc.chat("그럼 매출은?", CORP, [ChatTurnDto(role="user", content="하닉")], "claude")
+    svc.run.assert_called_once_with("SK하이닉스 매출", CORP, "claude", advice=False)
