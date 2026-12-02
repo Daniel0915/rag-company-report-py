@@ -8,7 +8,8 @@ DeepSeek 에이전트는 질문에 필요한 도구를 골라 실행하고, 그 
 flowchart TD
     q["질문"] --> gin{"Guardrails<br/>질문 검사"}
     gin -->|"차단"| block["안내 문구 반환"]
-    gin -->|"통과"| llm["DeepSeek 호출<br/>도구 정의 최대 13개 전달"]
+    gin -->|"통과"| alias["기업 별칭을 공식 이름으로<br/>다른 기업 corp_code 메모"]
+    alias --> llm["DeepSeek 호출<br/>도구 정의 최대 13개 전달"]
     llm --> pick{"도구 호출이 필요한가?"}
     pick -->|"예"| check{"실행기 검사<br/>인자 · 반복 · 한도"}
     check -->|"통과"| run["도구 실행"]
@@ -21,6 +22,7 @@ flowchart TD
     gout --> out["답변·출처·도구 호출 기록 표시"]
 ```
 
+- 질문 속 기업 별칭("삼전", "하닉")은 [`app/company_alias.py`](../../app/company_alias.py)의 사전으로 공식 이름으로 바꿉니다. 현재 기업이 아닌 워치리스트 기업이 나오면 시스템 프롬프트에 그 기업의 `corp_code`를 알려 줍니다. 규칙은 [RAG 가이드](rag.md#기업-별칭-맞추기)에 있습니다.
 - 계산이 필요하면 `calculate`를 호출합니다.
 - 기본 도구는 [`app/agent/tools.py`](../../app/agent/tools.py), 외부 MCP 도구는 [`app/agent/external_mcp.py`](../../app/agent/external_mcp.py)에 정의합니다.
 - [`app/agent/loop.py`](../../app/agent/loop.py)는 모델 호출을 반복하고, [`app/agent/executor.py`](../../app/agent/executor.py)는 도구를 실행합니다.
