@@ -1,4 +1,6 @@
-# 기업 공시 챗봇
+# [투자 비서 Agent]
+
+[English version](README.en.md)
 
 DART 전자공시와 뉴스를 근거로 답하는 AI 챗봇입니다. **RAG**로 자료를 찾고, DeepSeek 에이전트가 **Tool Calling**으로 질문에 맞는 도구를 고릅니다. **MCP**로 전자공시·시세 도구를 연결합니다. **Guardrails**는 질문, 근거 자료, 답변을 검사합니다. **Eval**에서는 정답셋으로 변경 전후의 답변 품질을 비교합니다.
 
